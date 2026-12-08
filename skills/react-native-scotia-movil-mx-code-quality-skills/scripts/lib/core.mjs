@@ -38,6 +38,10 @@ export function readProfile(root) {
 }
 
 const list = (v) => (v ? String(v).split(',').map((s) => s.trim()).filter(Boolean) : []);
+// shared by both scanners
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const cmp = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+const fileHit = (file, text, note, line = 1) => ({ file, line, text, note });
 
 export function readDeps(root) {
   try {
@@ -119,6 +123,12 @@ export function makeContext(args, profile, files) {
     if (!cache.has(rel)) { try { cache.set(rel, readFileSync(join(root, rel), 'utf8')); } catch { cache.set(rel, null); } }
     return cache.get(rel);
   };
+  // per-source caches: split lines and newline offsets (sources are re-scanned by many rules)
+  const lineCache = new Map();
+  const crlfCache = new Map();
+  const nlCache = new Map();
+  const memo = (m, src, fn) => { let v = m.get(src); if (v === undefined) { v = fn(src); m.set(src, v); } return v; };
+  const newlines = (src) => memo(nlCache, src, (s) => { const out = []; for (let i = s.indexOf('\n'); i >= 0; i = s.indexOf('\n', i + 1)) out.push(i); return out; });
   const { pkg, deps, runtime } = readDeps(root);
   const ctx = {
     root, profile, pkg, deps, runtime, files, read,
@@ -131,7 +141,13 @@ export function makeContext(args, profile, files) {
     has: (dep) => Boolean(deps[dep]),
     hasAny: (prefix) => Object.keys(deps).some((d) => d.startsWith(prefix)),
     inScope: (re) => files.some((f) => re.test(f)),
+    // src.split('\n') cached — treat the array as read-only
+    lines: (src) => memo(lineCache, src, (s) => s.split('\n')),
+    of: (re) => files.filter((f) => re.test(f)),
+    // one file-level hit (text = file name) per file matching pred
+    fileHits: (pred, note) => files.filter(pred).map((f) => fileHit(f, basename(f), note)),
   };
+  const linesNoCr = (src) => memo(crlfCache, src, (s) => s.split(/\r?\n/));
   // lines of matching files that match lineRe (and not notRe)
   ctx.grep = (fileRe, lineRe, opts = {}) => {
     const hits = [];
@@ -140,7 +156,7 @@ export function makeContext(args, profile, files) {
       const src = read(f); if (src == null) continue;
       if (opts.fileHas && !opts.fileHas.test(src)) continue;
       if (opts.fileLacks && opts.fileLacks.test(src)) continue;
-      src.split(/\r?\n/).forEach((text, i) => {
+      linesNoCr(src).forEach((text, i) => {
         if (lineRe.test(text) && !(opts.not && opts.not.test(text))) hits.push({ file: f, line: i + 1, text, note: opts.note });
       });
     }
@@ -176,11 +192,19 @@ export function makeContext(args, profile, files) {
       if (open < 0) break;
       const end = matchClose(src, open);
       if (end < 0) continue;
-      out.push({ start: m.index, end, text: src.slice(open, end + 1), line: src.slice(0, m.index).split('\n').length });
+      out.push({ start: m.index, end, text: src.slice(open, end + 1), line: ctx.lineOf(src, m.index) });
     }
     return out;
   };
-  ctx.lineOf = (src, index) => src.slice(0, index).split('\n').length;
+  // 1-based line of `index` (binary search over cached newline offsets)
+  ctx.lineOf = (src, index) => {
+    if (index < 0) index = Math.max(0, src.length + index); // same as slice(0, index)
+    const nl = newlines(src);
+    let lo = 0, hi = nl.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (nl[mid] < index) lo = mid + 1; else hi = mid; }
+    return lo + 1;
+  };
+  ctx.lineAt = (src, index) => ctx.lines(src)[ctx.lineOf(src, index) - 1];
   return ctx;
 }
 
@@ -351,4 +375,4 @@ disabled_rules:           # rule ids the team does not apply in this project
   console.log(`profile written: ${AUDIT_DIR}/profile.md (review the 'unknown' values)\n${body}`);
 }
 
-export { basename, dirname, join, list, norm };
+export { basename, dirname, join, list, norm, esc, cmp, fileHit };

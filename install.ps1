@@ -140,9 +140,15 @@ Write-Host @"
 
 Siguientes pasos
   1. En VS Code ejecuta "Developer: Reload Window".
-  2. En Copilot Chat (modo Agent) escribe "/" -> aparecen los skills como slash commands.
-  3. En el selector Agent -> "Architecture Reviewer" y "Refactor Reviewer".
-  4. Una vez por proyecto, desde su raíz:
+  2. Los skills NO son slash commands: en modo Agent el modelo los invoca al
+     pedir algo que coincida, p. ej. "revisa la arquitectura de esta feature".
+  3. Si NO se activan, el flag del core de VS Code "chat.useAgentSkills" viene
+     apagado en tu version/rollout; ponlo en settings.json:
+        "chat.useAgentSkills": true
+     y recarga la ventana. (Suele venir activo por default; los agentes no
+     dependen de este flag.)
+  4. En el selector Agent -> "Architecture Reviewer" y "Refactor Reviewer".
+  5. Una vez por proyecto, desde su raíz:
      node "$scan" --init-profile
 Para actualizar: git pull en el repositorio y vuelve a correr este script.
 "@

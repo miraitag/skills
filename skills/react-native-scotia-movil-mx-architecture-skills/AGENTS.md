@@ -1,19 +1,51 @@
 # react-native-scotia-movil-mx-architecture-skills — AGENTS.md
 
-> Compiled document. Version 2.3.0
+> Compiled document. Version 2.6.0
 > Organization: Scotiabank México — Equipo Móvil
-> 24 rules · 6 categories · Layered Clean Architecture
+> 27 rules · 8 categories · Layered Clean Architecture
 
 ---
 
 ## Table of contents
 
+0. [Boundaries — Dependency rule](#0-boundaries--dependency-rule)
 1. [Names — Cross-cutting](#1-names--cross-cutting)
-2. [Domain](#2-domain)
-3. [Data](#3-data)
-4. [Presentation](#4-presentation)
-5. [Presentation structure](#5-presentation-structure)
-6. [Public](#6-public)
+2. [Models — Cross-cutting](#2-models--cross-cutting)
+3. [Domain](#3-domain)
+4. [Data](#4-data)
+5. [Presentation](#5-presentation)
+6. [Presentation structure](#6-presentation-structure)
+7. [Public](#7-public)
+
+---
+
+## 0. Boundaries — Dependency rule
+
+### 0.1 Layer boundaries (CRITICAL)
+
+Dependencies point inward only: `public → presentation → domain ← data`.
+Domain imports nothing outward (no React, contracts, values); data never
+imports presentation/values/utils and `XDataModel` never leaves `data/`;
+presentation reaches `data/` only from the provider (composition root,
+`new XGatewayImpl(...)`); screens/components see only UI models and the
+view-model; context state holds domain models; `UiState` holds UI models and
+primitives. Each rule applies only inside its own layer.
+
+Details: [layer-boundaries-conventions.md](rules/layer-boundaries-conventions.md)
+
+### 0.2 Host contracts — brownfield (CRITICAL)
+
+Contracts enter only through public props → provider. Infrastructure
+(`HttpClientContract`, session, device, location) is consumed only by data
+gateway impls built in the provider and is not exposed in context (except to
+forward to a nested feature). Host navigation / lifecycle
+(`HostActionDispatcher`, `HostNavigatorContract`) is used in screens;
+data-returning capabilities (`OtpProviderContract`, library contracts) in
+view-models; telemetry in view-model or screen. Components, utils, domain never
+touch contracts. Library-published contracts live in `src/public/contracts/`.
+The example app implements each one in `example/src/implementations/*.impl.ts`.
+
+Details: [host-contracts-conventions.md](rules/host-contracts-conventions.md)
 
 ---
 
@@ -31,8 +63,8 @@ verbs.
 | Domain          | `.domain-model.ts` | `XDomainModel` |
 
 Use nouns in model **file names and every declared interface / namespace /
-type** (domain and data always; UI by default): `GetAccounts`→`Accounts`,
-`CreateBeneficiary`→`BeneficiaryCreation`, `SearchBanks`→`BankSearch`,
+type** (domain and data always; UI by default): `GetItems`→`Items`,
+`CreateItem`→`ItemCreation`, `SearchCategories`→`CategorySearch`,
 `ValidateFields`→`FieldValidation`. Exceptions (business term, duplication):
 `model_verb_exceptions` in the profile or the baseline. Mapper/gateway methods
 and util functions keep verbs (they are operations). Transport terms
@@ -44,6 +76,7 @@ Details: [naming-conventions.md](rules/naming-conventions.md)
 ### 1.2 Kebab-case file names (MEDIUM)
 
 File in kebab-case; export in PascalCase (components) or `useXxx` (hooks).
+Exception: `.tsx` subcomponents inside any `components/` folder may be PascalCase.
 Avoids resolution errors on case-sensitive file systems (CI/Linux).
 
 Details: [conv-kebab-case-files.md](rules/conv-kebab-case-files.md)
@@ -57,11 +90,28 @@ Details: [conv-ts-file-suffixes.md](rules/conv-ts-file-suffixes.md)
 
 ---
 
-## 2. Domain
+## 2. Models — Cross-cutting
 
-### 2.1 Pure domain models (HIGH)
+### 2.1 Independent models — no `extends` between models (HIGH)
 
-`*.domain-model.ts`, pure types: no imports from data/presentation, no
+Every model in any layer (`*.domain-model.ts`, `*.data-model.ts`,
+`*.ui-model.ts` and any other `*.model.ts`) is a standalone, independent type.
+A model must not `extends` another model interface, nor be composed from another
+model through an intersection (`A & BModel`): inheriting the base model's fields
+couples both models, so a field added, removed or renamed in the base silently
+changes every model built on it and breaks single responsibility. Inline the
+fields explicitly instead; embedding another model as a named property
+(`item: ItemUiModel`) is still allowed.
+
+Details: [model-independence-conventions.md](rules/model-independence-conventions.md)
+
+---
+
+## 3. Domain
+
+### 3.1 Pure domain models (HIGH)
+
+`*.domain-model.ts`, pure types: no
 transport `snake_case` or transport words, camelCase properties. The main model
 is `export interface XDomainModel`; any other interface it needs goes **below
 it** inside `export namespace XDomainModel { export interface … }` (declaration
@@ -69,35 +119,34 @@ merging) — no second top-level symbol and no inline object types.
 
 Details: [domain-model-conventions.md](rules/domain-model-conventions.md)
 
-### 2.2 Domain gateway interface (HIGH)
+### 3.2 Domain gateway interface (HIGH)
 
 `*.gateway.ts`, interface only. Operation methods with verbs, return
-`Promise<Result<Domain, ServiceError>>`, references only to domain models.
+`Promise<Result<Domain, ServiceError>>`.
 
 Details: [domain-gateway-conventions.md](rules/domain-gateway-conventions.md)
 
 ---
 
-## 3. Data
+## 4. Data
 
-### 3.1 Data models (HIGH)
+### 4.1 Data models (HIGH)
 
 `*.data-model.ts`. When there is a request and/or a response, the main symbol
 is `export namespace XDataModel` with nested **namespaces** `Request` /
 `Response`, each holding `Payload` and one interface per nested object. They
-mirror the transport shape (`snake_case` allowed). No inline object types and no
-imports from other layers.
+mirror the transport shape (`snake_case` allowed). No inline object types.
 
 Details: [data-model-conventions.md](rules/data-model-conventions.md)
 
-### 3.2 Data mappers (HIGH)
+### 4.2 Data mappers (HIGH)
 
 `*.mapper.ts` without model suffixes. They export only `toDomainModel`/`toDataModel`;
-private helpers. They do not produce UI models.
+private helpers.
 
 Details: [data-mapper-conventions.md](rules/data-mapper-conventions.md)
 
-### 3.3 Gateway implementation (HIGH)
+### 4.3 Gateway implementation (HIGH)
 
 `*.gateway.impl.ts` implements the interface. Flow HTTP → data model →
 `toDomainModel` → `Result`. No inline mapping or data model leaks. Write
@@ -108,32 +157,32 @@ Details: [data-gateway-impl-conventions.md](rules/data-gateway-impl-conventions.
 
 ---
 
-## 4. Presentation
+## 5. Presentation
 
-### 4.1 Screen name and responsibility (CRITICAL)
+### 5.1 Screen name and responsibility (CRITICAL)
 
 `<name>.screen.tsx` kebab-case. Screens render; logic/side-effects live in the
-view-model. They consume UI models, not domain/data.
+view-model.
 
 Details: [presentation-screen-conventions.md](rules/presentation-screen-conventions.md)
 
-### 4.2 UI models (CRITICAL)
+### 5.2 UI models (CRITICAL)
 
 `*.ui-model.ts`, `XUiModel` symbol, view shape (not a copy of the domain).
-Noun-based names. No imports from data/domain.
+Noun-based names.
 
 Details: [presentation-ui-model-conventions.md](rules/presentation-ui-model-conventions.md)
 
-### 4.3 UI mappers (CRITICAL)
+### 5.3 UI mappers (CRITICAL)
 
 `*.mapper.ts` without model suffixes. They export only `toUiModel` (domain →
 UI) and/or `toDataModel` (form fields / UI model → the domain input of the
-gateway); private helpers. They never produce or import data models. No
+gateway); private helpers. No
 misplaced static lists.
 
 Details: [presentation-ui-mapper-conventions.md](rules/presentation-ui-mapper-conventions.md)
 
-### 4.4 View-model with gateway ⇒ UI mapper (CRITICAL)
+### 5.4 View-model with gateway ⇒ UI mapper (CRITICAL)
 
 File: only `<screen>.view-model.ts` exposing `use<Screen>ScreenViewModel`.
 Core rule: every view-model that consumes the gateway maps each domain result to
@@ -141,18 +190,21 @@ a UI model via `toUiModel` (create the UI model and mapper if missing; no field
 copying inline). Inverse: data sent through the gateway is built with
 `XMapper.toDataModel(formFields | uiModel)`, never an inline object or spread.
 `UiState` only with UI models. `Result<void>` writes are exempt from `toUiModel`.
+No `try/catch` in view-models: the network layer handles errors; only branch on
+the `Result` success / failure.
 
 Details: [presentation-view-model-conventions.md](rules/presentation-view-model-conventions.md)
 
 ---
 
-## 5. Presentation structure
+## 6. Presentation structure
 
-### 5.1 Screen components (HIGH)
+### 6.1 Screen components (HIGH)
 
 `components/` exists only inside `screens/`: private in
 `screens/<screen>/components/<comp>/` and shared in `screens/components/<comp>/`.
-camelCase folder, `<comp>.tsx` + `<comp>.props.ts`, optional subfolders
+camelCase folder, `<comp>.tsx` + `<comp>.props.ts` (only when it receives
+props — a component with no params needs no props file), optional subfolders
 `model/` (`<comp>.model.ts`), `utils/` (`<comp>.utils.ts` + `<comp>.utils-params.ts`),
 `hooks/` (`use<Feature>.ts`), and `components/` for nested subcomponents.
 The main screens can also have `hooks/`, `utils/`, and `model/`.
@@ -161,7 +213,7 @@ no `components/` at the root of `private`.
 
 Details: [screen-components-conventions.md](rules/screen-components-conventions.md)
 
-### 5.2 Hooks: when, name, and location (HIGH)
+### 6.2 Hooks: when, name, and location (HIGH)
 
 A hook if there is state/effects/lifecycle; if it is pure it goes in `utils/`.
 View-model: `use<Screen>ScreenViewModel` in `<screen>.view-model.ts`. Others:
@@ -171,7 +223,7 @@ location and extension for both packages.
 
 Details: [hooks-conventions.md](rules/hooks-conventions.md)
 
-### 5.3 Utilities (MEDIUM)
+### 6.3 Utilities (MEDIUM)
 
 `*.utils.ts` in a `utils/` folder next to the feature; pure functions, named
 exports. Every utils file has its sibling `<name>.utils-params.ts` (create it if
@@ -181,7 +233,7 @@ inline-typed params). Function names can be verbs (operations).
 
 Details: [utils-conventions.md](rules/utils-conventions.md)
 
-### 5.4 Contexts and provider (HIGH)
+### 6.4 Contexts and provider (HIGH)
 
 `*.context.tsx`, `*.provider.tsx`, `*.provider.props.tsx`. The provider is the
 composition root (instantiates gateways from host contracts). Consumption only
@@ -190,7 +242,7 @@ guard and the memoized value → code-quality `state-context-api`.)
 
 Details: [contexts-provider-conventions.md](rules/contexts-provider-conventions.md)
 
-### 5.5 Context state contracts and state ownership (HIGH)
+### 6.5 Context state contracts and state ownership (HIGH)
 
 Provider-owned global state lives in `contexts/state/<feature>/` with
 `*.state.ts` contracts and optional `*.state-impl.ts` adapters. Ownership must
@@ -200,7 +252,7 @@ from a parent, but never both. Context state hooks are accessors only.
 
 Details: [contexts-state-conventions.md](rules/contexts-state-conventions.md)
 
-### 5.6 Navigation (HIGH)
+### 6.6 Navigation (HIGH)
 
 `*.navigator.tsx` + `*.params.ts` holding the `ParamList`. Imports screens
 `<name>.screen`. No business logic. Close via `HostActionDispatcher`.
@@ -208,19 +260,30 @@ Details: [contexts-state-conventions.md](rules/contexts-state-conventions.md)
 
 Details: [navigation-conventions.md](rules/navigation-conventions.md)
 
-### 5.7 Values (MEDIUM)
+### 6.6a Navigation structure (MEDIUM)
+
+Route configuration stays in `src/private/presentation/navigation/` and is kept
+separate from screen components. Screens render; navigation owns the stack and
+params.
+
+Details: [navigation-structure-conventions.md](rules/navigation-structure-conventions.md)
+
+### 6.7 Values (MEDIUM)
 
 `values/` with `colors.ts`, `dimens.ts`, `strings.ts`, `regex.ts`, `dates.ts`:
 constant objects, grouped by domain. Screen texts come from `strings` (component
 configuration / variant strings excepted), empty strings are
 `strings.common.empty`, regex literals live in `regex`, date formats / `Intl`
-options, `locale` and `timeZone` in `dates`. No logic. (Which date API and date
-correctness → code-quality Dates rules `date-*`.) (Hardcoded colors → code-quality `conv-design-tokens`: `canvasTheme`
-first, `values/colors.ts` as fallback.)
+options, `locale` and `timeZone` in `dates`. Pure factory functions are allowed
+only in `strings.ts` to build dynamic text from parameters (`strings.common.daysAgo(days)`,
+`strings.account.balanceLabel(name)`). No logic in `colors.ts`, `dimens.ts`,
+`regex.ts` or `dates.ts`. (Which date API and date correctness → code-quality
+Dates rules `date-*`.) (Hardcoded colors → code-quality `conv-design-tokens`:
+`canvasTheme` first, `values/colors.ts` as fallback.)
 
 Details: [values-conventions.md](rules/values-conventions.md)
 
-### 5.8 Validation schemas (MEDIUM)
+### 6.8 Validation schemas (MEDIUM)
 
 `*.schema.ts` with Yup, typed with the form's values model (`createYupSchema`).
 Messages from `values/strings.ts`. No side-effects. (Runtime dependencies →
@@ -228,7 +291,7 @@ Messages from `values/strings.ts`. No side-effects. (Runtime dependencies →
 
 Details: [schemas-conventions.md](rules/schemas-conventions.md)
 
-### 5.9 Forms — structure and layer split (HIGH)
+### 6.9 Forms — structure and layer split (HIGH)
 
 Four artifacts with fixed names and owners: `<Feature>FormFields` model (types
 both the schema and `useForm<FormFields>`), `<screen>.schema.ts` (rules),
@@ -240,7 +303,7 @@ dependencies. RHF/Yup API usage (Controller, resolver, `handleSubmit` +
 
 Details: [forms-conventions.md](rules/forms-conventions.md)
 
-### 5.10 Dynamic forms — runtime-built RHF + Yup (HIGH)
+### 6.10 Dynamic forms — runtime-built RHF + Yup (HIGH)
 
 Forms whose fields are only known at runtime (a gateway returns field
 descriptors). The view-model fetches the domain descriptors and maps them with
@@ -253,7 +316,7 @@ fields. The RHF/Yup construction mechanics (`useMemo`, `reset`, the
 
 Details: [forms-dynamic-conventions.md](rules/forms-dynamic-conventions.md)
 
-### 5.11 Screen and component decomposition (MEDIUM)
+### 6.11 Screen and component decomposition (MEDIUM)
 
 Size metrics per screen / component (lines without imports and styles, JSX
 elements, state hooks, handlers; thresholds in the profile), no `renderX()`
@@ -267,9 +330,9 @@ Details: [screen-decomposition-conventions.md](rules/screen-decomposition-conven
 
 ---
 
-## 6. Public
+## 7. Public
 
-### 6.1 Public API (CRITICAL)
+### 7.1 Public API (CRITICAL)
 
 `src/public/` is the only public surface, re-exported by `src/index.tsx`.
 Minimal barrel: only the main component `<Feature>.tsx` and its interface

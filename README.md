@@ -7,7 +7,7 @@ los dos skills y los dos agentes de este repositorio con GitHub Copilot en VS Co
 | --- | --- | --- | --- |
 | `react-native-scotia-movil-mx-architecture-skills` | Skill | Audita **dónde vive el código y cómo se llama**: capas, nombres, mappers, view-models, `values/`, formularios, API pública y tamaño de pantallas | Primero, siempre |
 | `react-native-scotia-movil-mx-code-quality-skills` | Skill | Audita **cómo está implementado**: efectos y cleanup, hooks, estilos, colores, listas, tipado, RHF/Yup, navegación, logs y **fechas** (`Date` vs `Intl.DateTimeFormat` por uso, parseo, zona horaria; se evalúa antes de aplicar) | Después de arquitectura |
-| **Architecture Reviewer** (`architecture-reviewer.agent.md`) | Agente | Revisión de arquitectura en una sola pasada, sin diálogos (solo reporte o reporte + corrección) | Revisión rápida antes de un PR, o un reporte para compartir |
+| **Architecture Reviewer** (`architecture-reviewer.agent.md`) | Agente | Revisión rápida de **solo arquitectura** en una sola pasada, sin diálogos (solo reporte o reporte + corrección) | Como atajo a la skill de arquitectura: antes de un PR, para un reporte rápido o una pasada breve |
 | **Refactor Reviewer** (`refactor-reviewer.agent.md`) | Agente | Divide pantallas o componentes grandes y extrae código a hook, util, view-model, UI mapper o `values/`, archivo por archivo y con aprobación | Sobre los archivos que el skill de arquitectura marca como candidatos |
 
 ## Estructura del repositorio
@@ -51,6 +51,24 @@ VS Code busca los skills en `~/.copilot/skills/` y los agentes en
 `.github/agents/` dentro de un proyecto. Los scripts de instalación copian todo
 al lugar correcto.
 
+> **Si los skills no se activan, revisa el flag `chat.useAgentSkills`.** El
+> descubrimiento de skills en VS Code está controlado por este setting del
+> **core de VS Code** (namespace `chat.`, no lo declara la extensión Copilot).
+> Su valor por defecto depende de tu **versión de VS Code y del rollout** de
+> Copilot, por eso suele estar activo sin configurarlo — pero en versiones más
+> viejas o en otro bucket puede venir apagado. Los **agentes** usan otro
+> mecanismo y no dependen de este flag (por eso aparecen aunque los skills no).
+> Si no se detectan, forzándolo en `settings.json` lo resuelve:
+>
+> ```jsonc
+> "chat.useAgentSkills": true
+> // opcional, para rutas adicionales de skills (objeto ruta -> bool):
+> // "chat.agentSkillsLocations": { "~/.copilot/skills": true }
+> ```
+>
+> Luego recarga la ventana. Cuando el flag está apagado, **ninguna** ubicación
+> de skills (personal o del proyecto) es detectada.
+
 ### Instalación con el script (recomendada)
 
 **macOS / Linux:**
@@ -74,14 +92,15 @@ Si Windows bloquea la ejecución de scripts:
 
 | Opción (`install.sh` / `install.ps1`) | Qué hace |
 | --- | --- |
-| *(sin opciones)* | Instalación personal en `~/.copilot/skills` y `~/.copilot/agents` |
+| _(sin opciones)_ | Instalación personal en `~/.copilot/skills` y `~/.copilot/agents` |
 | `--project <ruta>` / `-Project <ruta>` | Instala en `<ruta>/.github/skills` y `<ruta>/.github/agents` (para hacer commit en ese proyecto) |
 | `--aliases` / `-Aliases` | Agrega los atajos de terminal `scotia-arch` y `scotia-quality` (sección 6) |
-| `--link` *(solo macOS / Linux)* | Usa enlaces simbólicos en lugar de copias: un `git pull` actualiza la instalación. Útil para quien mantiene el repo |
+| `--link` _(solo macOS / Linux)_ | Usa enlaces simbólicos en lugar de copias: un `git pull` actualiza la instalación. Útil para quien mantiene el repo |
 | `--uninstall` / `-Uninstall` | Elimina los skills y agentes que instaló el script |
 | `--dry-run` / `-DryRun` | Muestra lo que haría sin cambiar nada |
 
 El script:
+
 - valida que cada carpeta de skill se llame igual que el `name` de su
   `SKILL.md` (VS Code lo exige);
 - reemplaza la versión anterior si ya existía;
@@ -105,9 +124,11 @@ VS Code también acepta `.claude/skills/` o `.agents/skills/` (skills) y
 ### Comprobar la instalación
 
 1. Recarga VS Code (`Developer: Reload Window`).
-2. En el chat escribe `/`: deben aparecer
-   `/react-native-scotia-movil-mx-architecture-skills` y
-   `/react-native-scotia-movil-mx-code-quality-skills`.
+2. Los skills **no** son slash commands: el modelo los invoca automáticamente
+   cuando la tarea coincide con la `description` del `SKILL.md`. Para probarlo,
+   en modo Agent pide algo como "revisa la arquitectura de esta feature" o
+   "audita la calidad del código". Si no se activan, revisa el flag
+   `chat.useAgentSkills` (ver el aviso de la sección 2).
 3. En el selector **Agent** del chat deben aparecer **Architecture Reviewer** y
    **Refactor Reviewer**.
 
@@ -147,22 +168,27 @@ Esto crea `.scotia-audit/profile.md`. Revísalo, sobre todo:
 
 ## 4. Cómo correr cada pieza
 
+**TL;DR del flujo recomendado:** para una auditoría completa usa primero la
+skill de arquitectura, luego **Refactor Reviewer** solo si hubo candidatos, y
+al final la skill de calidad. Usa **Architecture Reviewer** solo como atajo
+para una revisión rápida de arquitectura.
+
 ### Skills
 
-En el chat, en modo Agent, con el slash command y opcionalmente un argumento:
+En el chat, en modo Agent, los skills se activan con **lenguaje natural** que
+coincide con lo que cada skill hace (no son slash commands):
 
 ```
-/react-native-scotia-movil-mx-architecture-skills
-/react-native-scotia-movil-mx-architecture-skills --scope=full
-/react-native-scotia-movil-mx-architecture-skills --scope=src/private/presentation/screens/transfers
-/react-native-scotia-movil-mx-code-quality-skills --only=state,lists
-/react-native-scotia-movil-mx-code-quality-skills --eslint
-/react-native-scotia-movil-mx-code-quality-skills --only=dates
+revisa la arquitectura de esta feature
+audita la arquitectura de src/private/presentation/screens/transfers
+revisa la calidad del código (hooks y listas)
+revisa el uso de fechas en el proyecto
 ```
 
-También se activan con lenguaje natural ("audita la arquitectura de este
-proyecto", "revisa la calidad del código"), pero el slash command es más
-predecible.
+Puedes pasar los mismos argumentos del escáner describiéndolos en la petición
+(p. ej. "con scope full", "solo las reglas de state y lists", "con eslint").
+Si un skill no se activa, revisa el flag `chat.useAgentSkills` (sección 2) y
+recarga la ventana.
 
 Qué esperar:
 
@@ -184,17 +210,29 @@ evaluación.
 
 | Argumento | Efecto |
 | --- | --- |
-| *(ninguno)* | `diff` contra `base_branch` si ya existe un baseline; si no, `full` |
+| _(ninguno)_ | `diff` contra `base_branch` si ya existe un baseline; si no, `full` |
 | `--scope=full` / `diff` / `<ruta>` | Todo el proyecto / solo los cambios / una carpeta o archivo |
 | `--only=<categoría o regla,…>` | Limitar a categorías (`Presentation`, `state`…) o reglas concretas |
 | `--base=<ref>` | Rama base distinta para `diff` |
-| `--only=dates` *(calidad)* | Solo la categoría de fechas |
-| `--eslint` *(calidad)* | Suma los resultados del ESLint del proyecto (más preciso) |
+| `--only=dates` _(calidad)_ | Solo la categoría de fechas |
+| `--eslint` _(calidad)_ | Suma los resultados del ESLint del proyecto (más preciso) |
 
 ### Agentes
 
 1. En el chat abre el selector **Agent** y elige el agente.
 2. Escribe el encargo:
+
+**Cuándo usar Architecture Reviewer dentro del flujo**
+
+- No reemplaza el flujo principal con skills.
+- Úsalo como **atajo** para una revisión rápida de arquitectura: reporte en
+  una sola pasada, con o sin corrección, y sin pasar por los diálogos de la
+  skill.
+- Si quieres auditar **todo** el proyecto, usa el flujo completo: **skill de
+  arquitectura -> Refactor Reviewer si hubo candidatos -> skill de calidad**.
+- Si ya corriste la skill de arquitectura, normalmente **no hace falta** correr
+  también Architecture Reviewer sobre el mismo alcance, salvo que quieras un
+  reporte resumido para compartir o una segunda pasada rápida antes del PR.
 
 **Architecture Reviewer**
 
@@ -229,6 +267,10 @@ edita nada hasta que lo apruebas.
                                      4. typecheck + lint + tests + commit ◀─┘
 ```
 
+Ese es el flujo **principal** para una auditoría completa. **Architecture
+Reviewer** queda fuera de esa secuencia porque es una vía rápida para revisar
+**solo arquitectura** sin diálogos, no un paso obligatorio adicional.
+
 **Por qué ese orden.** Es como una remodelación: primero se mueven los muros
 (arquitectura renombra y mueve archivos), luego se dividen los cuartos grandes
 (el refactor crea subcomponentes, hooks y utils) y al final se pinta (calidad
@@ -240,7 +282,7 @@ calidad en código que después se mueve o divide es trabajo y tokens perdidos.
 1. **Perfil:** sección 3.
 2. **Arquitectura completa:** `/react-native-scotia-movil-mx-architecture-skills --scope=full`.
    Aplica o omite por regla. Si aparece `screen-decomposition-conventions`, elige
-   *Hand off to Refactor Reviewer*: el skill imprime el prompt listo para el agente.
+   _Hand off to Refactor Reviewer_: el skill imprime el prompt listo para el agente.
 3. **Refactor:** abre un **chat nuevo**, elige **Refactor Reviewer** y pega ese
    prompt (o escribe `candidates`). Aprueba el plan archivo por archivo.
 4. **Calidad completa:** chat nuevo,
@@ -259,8 +301,8 @@ Con el baseline ya creado, los skills auditan **solo lo que cambió** respecto a
 3. `/react-native-scotia-movil-mx-code-quality-skills`
 4. `typecheck` + `lint` + tests → commit.
 
-Para un vistazo rápido sin diálogos, usa el agente **Architecture Reviewer**
-(*"solo reporte"*) o el escáner desde la terminal (sección 6).
+Para un vistazo rápido sin diálogos, usa **Architecture Reviewer** o el
+escáner desde la terminal (sección 6).
 
 ### Consejos para gastar menos tokens
 
@@ -330,7 +372,7 @@ scotia-quality --rule=state-useeffect-cleanup   # todos los hallazgos de una reg
 | `--scope=src/private/presentation` | Revisa una carpeta o un archivo |
 | `--only=Presentation,naming-conventions` | Solo esas categorías o reglas |
 | `--rule=<regla>` | Lista cada hallazgo de esa regla (`archivo:línea`) |
-| `--eslint` *(calidad)* | Suma los resultados del ESLint del proyecto |
+| `--eslint` _(calidad)_ | Suma los resultados del ESLint del proyecto |
 | `--skip=<regla>:<archivo>:<línea>` | Manda ese hallazgo al baseline para que no vuelva a aparecer |
 
 Ejemplo de `--skip`, copiando un hallazgo que mostró `--rule`:
@@ -371,13 +413,13 @@ Para volver a ver un hallazgo omitido, borra su línea del baseline.
 
 | Síntoma | Causa y solución |
 | --- | --- |
-| El slash command no aparece | La carpeta no se llama igual que el `name` del `SKILL.md`, o no está en una carpeta de skills reconocida. Recarga la ventana. |
+| El skill no se activa / el modelo lo ignora | Normalmente el flag `chat.useAgentSkills` (setting del core de VS Code) viene apagado en tu versión/rollout: ponlo en `true` en settings y recarga. También revisa que la carpeta se llame igual que el `name` del `SKILL.md` y esté en una ubicación reconocida (`~/.copilot/skills/` o `<proyecto>/.github/skills/`). |
 | El agente no aparece en el selector | El `.agent.md` no está en `.github/agents/` ni en `~/.copilot/agents/`. |
 | El agente dice que el skill no está instalado | Los agentes leen `scripts/` y `rules/` del skill de arquitectura instalado (personal o del proyecto). Instala ese skill. |
 | `scope: full (no git base found)` | No existe `base_branch` localmente: haz `git fetch` o corrige `base_branch` en el perfil. |
 | `node: command not found` | Instala Node ≥ 18 o abre VS Code desde una terminal con `nvm` activo. |
 | Demasiados hallazgos en una regla | `--only=<regla>` y `--scope=<carpeta>`; el skill trabaja en lotes de 25. |
-| Falso positivo | Elige *Skip*: queda en el baseline. Si se repite como patrón, ajusta el perfil (`exclude`, umbrales o `disabled_rules`). |
+| Falso positivo | Elige _Skip_: queda en el baseline. Si se repite como patrón, ajusta el perfil (`exclude`, umbrales o `disabled_rules`). |
 | `eslint: not available` | El proyecto no tiene ESLint instalado localmente; el escáner sigue sin él. |
 
 ---

@@ -13,34 +13,33 @@ description: >
 license: MIT
 metadata:
   author: Scotiabank México — Equipo Móvil
-  version: '2.3.0'
+  version: "2.5.0"
 ---
 
 # Scotia Móvil MX — React Native Code-Quality Audit
 
-Audits **how the code is implemented**: 62 rules in 11 categories (index at
+Audits **how the code is implemented**: 63 rules in 11 categories (index at
 the end). Naming, folders and layers belong to
-`react-native-scotia-movil-mx-architecture-skills`; see **Boundaries** and never
-report those topics here.
+`react-native-scotia-movil-mx-architecture-skills` (see **Boundaries**).
 
-## Token rules (apply on every run)
+## Token rules (every run)
 
-1. The scanner replaces exploration. Never list the repo recursively and never
-   read source files to "get context" or to build the summary.
-2. Read a `rules/<id>.md` file only when that rule has hits **and** the user
-   selected it. Never read `rules/`, `AGENTS.md` or `README.md` wholesale.
-3. Read source only around reported lines (`read_file` with a ±15 line range).
-4. Keep terminal output short: append `2>&1 | tail -n 30` to typecheck/lint.
-5. Clean rules are silent — no per-rule "no findings" messages or dialogs.
-6. `.scotia-audit/profile.md` overrides any "In this repo" note inside a rule
-   file (those notes describe the reference repository).
+1. The scanner is the exploration: never list the repo or read source to get
+   context or build the summary; never read `rules/`, `AGENTS.md` or
+   `README.md` wholesale.
+2. Read `rules/<id>.md` only for a selected rule with hits; read source only
+   ±15 lines around reported hits.
+3. Append `2>&1 | tail -n 30` to typecheck/lint. Clean rules stay silent.
 
 `SCAN` = `node <this-skill-folder>/scripts/scan.mjs` run from the project root.
+Project files (commit both): `.scotia-audit/profile.md` (profile shared with
+architecture) and `.scotia-audit/code-quality-baseline.tsv` (skipped findings,
+suppressed on later runs).
 
-| File in the audited project | Purpose |
-| --- | --- |
-| `.scotia-audit/profile.md` | Project profile, shared with the architecture skill. Commit it. |
-| `.scotia-audit/code-quality-baseline.tsv` | Findings the team skipped; suppressed on later runs. Commit it. |
+**Confirmation gate:** never print a credit or token figure (no API exposes
+the balance); for real usage point to the VS Code Copilot status-bar quota or
+GitHub → Settings → Billing & licensing → Plans and usage. No edit happens
+before the user answers the Step 2 dialog.
 
 ## Step 1 — Profile (once per project)
 
@@ -74,11 +73,16 @@ Clean <n> · N/A <n> · Suppressed by baseline <n> · Manual-only <n>
 One row per rule with hits, in scanner order. `(heuristic)` rules are
 candidates that Step 3 confirms. Zero hits and no manual rules wanted → stop.
 
-Then **one** `vscode_askQuestions` (multiSelect, no free text): option
-`All with findings — <R> rules, <H> hits` (recommended), one option per
-category that has hits (`State and Hooks — 3 rules, 7 hits`), and — only when
-the scope is `diff` or a path — `Manual review (<list>)` for the judgment
-rules the scanner cannot detect. Empty selection → stop.
+Then **one** `vscode_askQuestions` call (no free text) with two questions:
+
+1. Gate: `Continue the audit` (recommended) · `Discard and exit (no changes)`.
+2. Scope (multiSelect): `All with findings — <R> rules, <H> hits`
+   (recommended), one option per category with hits
+   (`State and Hooks — 3 rules, 7 hits`) and — only when the scope is `diff`
+   or a path — `Manual review (<list>)` for the judgment rules the scanner
+   cannot detect.
+
+`Discard` or empty selection → stop immediately, no further tool calls or edits.
 
 ## Step 3 — Review each selected rule
 
@@ -95,9 +99,9 @@ Performance → APIs and Data → Dates → Navigation → Animations → Conven
 5. Print **one** table with every confirmed finding, then **one** dialog —
    never before the table is complete, never options as chat text:
 
-   | # | Location | Sev | Finding | Fix | Why |
-   |---|---|---|---|---|---|
-   | 1 | [file.tsx](/abs/file.tsx#L12-L18) | 🟠 | one line | one line | one line |
+   | #   | Location                          | Sev | Finding  | Fix      | Why      |
+   | --- | --------------------------------- | --- | -------- | -------- | -------- |
+   | 1   | [file.tsx](/abs/file.tsx#L12-L18) | 🟠  | one line | one line | one line |
 
    Header `"<N> findings — Rule <i>/<total>: <id>"`. Options: `Apply all`
    (recommended) · `Choose one by one` · `Skip all` · `Cancel audit`.
@@ -113,6 +117,7 @@ Performance → APIs and Data → Dates → Navigation → Animations → Conven
    `<name>.utils-params.ts` (create missing files). "Keep" rows are applied as
    **Skip** (baseline).
    No confirmed findings → print `✅ <id>: no confirmed findings` and go on.
+
 6. Act:
    - **Apply all** — apply each fix, save, then validate once:
      `<typecheck_cmd> 2>&1 | tail -n 30` (and `<lint_cmd>` the same way if the
@@ -138,38 +143,39 @@ dialog `Apply all` · `Choose one by one` · `Leave for the owner rule`.
 ```
 AUDIT COMPLETED — Code quality · rules <reviewed>/<selected> · applied <a> · skipped <s> · false positives <f>
 ```
+
 Then a table `Category | Applied | Skipped` for the categories reviewed.
 
 ## Rule index
 
-| Category (impact) | Rules (`rules/<id>.md`) |
-| --- | --- |
-| Components (CRITICAL) | `components-functional-pressable`, `components-conditional-rendering`, `components-children-composition`*, `components-image`, `components-textinput`, `components-modal` |
-| TypeScript (HIGH) | `ts-typed-props`, `ts-react-fc`, `ts-generics-utility-types`, `ts-alphabetical-properties`, `ts-destructured-props` |
-| State and Hooks (HIGH) | `state-usestate-typed`, `state-useeffect-cleanup`, `state-focus-effect`, `state-hook-dependencies`, `state-rules-of-hooks`, `state-usecallback-usememo`*, `state-useref-typed`, `state-context-api`, `state-context-reactivity`, `state-custom-hook`*, `state-derived-state`, `state-form-touched` |
-| Styles (MEDIUM) | `styles-stylesheet-create`, `styles-responsive-flexbox`, `styles-platform-specifics`, `styles-gap-spacing`, `styles-type-assertions`, `styles-single-style-no-array` |
-| Lists (HIGH) | `lists-flatlist-optimized`, `lists-stable-keys`, `lists-sectionlist` |
-| Performance (HIGH) | `perf-react-memo`*, `perf-no-inline-components`, `perf-hoist-static-jsx` |
-| APIs and Data (MEDIUM) | `api-typed-fetch`, `api-parallel-fetch`, `api-context-reducer`, `api-native-permissions`, `api-community-module`, `api-yup-schema`, `api-async-error-handling`, `api-rhf-controller`, `api-rhf-yup-resolver`, `api-usefieldarray`, `api-form-submit-viewmodel`, `api-dynamic-schema-builder` |
-| Navigation (HIGH) | `nav-stack-navigator` |
-| Animations (HIGH) | `anim-gpu` |
-| Conventions (MEDIUM) | `conv-design-tokens`, `conv-theme-provider`, `conv-pnpm`, `conv-native-manifest`, `conv-dev-logging` |
-| Dates (HIGH) | `date-parsing`, `date-locale-timezone`, `date-arithmetic-comparison`, `date-render-purity`, `date-api-choice`, `date-formatter-reuse`, `date-relative-time`, `date-library` |
+| Category (impact)      | Rules (`rules/<id>.md`)                                                                                                                                                                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Components (CRITICAL)  | `components-functional-pressable`, `components-conditional-rendering`, `components-children-composition`\*, `components-image`, `components-textinput`, `components-modal`, `components-handler-reference`                                                                                           |
+| TypeScript (HIGH)      | `ts-typed-props`, `ts-react-fc`, `ts-generics-utility-types`, `ts-alphabetical-properties`, `ts-destructured-props`, `ts-interface-segregation`                                                                                                                                                                                |
+| State and Hooks (HIGH) | `state-usestate-typed`, `state-useeffect-cleanup`, `state-focus-effect`, `state-hook-dependencies`, `state-rules-of-hooks`, `state-usecallback-usememo`\*, `state-useref-typed`, `state-context-api`, `state-context-reactivity`, `state-custom-hook`\*, `state-derived-state`, `state-form-touched` |
+| Styles (MEDIUM)        | `styles-stylesheet-create`, `styles-responsive-flexbox`, `styles-platform-specifics`, `styles-gap-spacing`, `styles-type-assertions`, `styles-single-style-no-array`                                                                                                                                 |
+| Lists (HIGH)           | `lists-flatlist-optimized`, `lists-stable-keys`, `lists-sectionlist`                                                                                                                                                                                                                                 |
+| Performance (HIGH)     | `perf-react-memo`\*, `perf-no-inline-components`, `perf-hoist-static-jsx`                                                                                                                                                                                                                            |
+| APIs and Data (MEDIUM) | `api-typed-fetch`, `api-parallel-fetch`, `api-context-reducer`, `api-native-permissions`, `api-community-module`, `api-yup-schema`, `api-async-error-handling`, `api-rhf-controller`, `api-rhf-yup-resolver`, `api-usefieldarray`, `api-form-submit-viewmodel`, `api-dynamic-schema-builder`         |
+| Navigation (HIGH)      | `nav-stack-navigator`                                                                                                                                                                                                                                                                                |
+| Animations (HIGH)      | `anim-gpu`                                                                                                                                                                                                                                                                                           |
+| Conventions (MEDIUM)   | `conv-design-tokens`, `conv-theme-provider`, `conv-pnpm`, `conv-native-manifest`, `conv-dev-logging`                                                                                                                                                                                                 |
+| Dates (HIGH)           | `date-parsing`, `date-locale-timezone`, `date-arithmetic-comparison`, `date-render-purity`, `date-api-choice`, `date-formatter-reuse`, `date-relative-time`, `date-library`                                                                                                                          |
 
 `*` manual-only (judgment). Rules whose library is not in `package.json`
 (permissions, biometrics, RHF, navigation…) are reported as N/A automatically.
 
 ## Boundaries (owned by architecture — do not report here)
 
-File and symbol names (kebab-case, suffixes, `use` prefix as a *name*) ·
+File and symbol names (kebab-case, suffixes, `use` prefix as a _name_) ·
 folder placement (`hooks/`, `utils/`, `components/`, `contexts/state/`,
-`values/`) · props / styles *file location* · layer boundaries and mappers ·
+`values/`) · props / styles _file location_ · layer boundaries and mappers ·
 where side effects live (view-model vs screen) and where data is fetched
 (gateway), including write requests via `toDataModel` · form artifacts and
 schema file location · `values/` (screen texts, `strings.common.empty`,
 `regex`, `dates`) · navigation file structure and `ParamList` location ·
 public API surface · splitting a large screen / component and deciding what moves to a hook, util or view-model (`screen-decomposition-conventions` + Refactor Reviewer agent). Hardcoded colors are reported **here** (`conv-design-tokens`:
 `canvasTheme` first, `values/colors.ts` as fallback).
-Dates: *which* API and date correctness are reported **here** (`date-*`); the
-*location* of formats / `Intl` options, locale and time zone (`values/dates.ts`)
+Dates: _which_ API and date correctness are reported **here** (`date-*`); the
+_location_ of formats / `Intl` options, locale and time zone (`values/dates.ts`)
 is architecture `values-conventions`.

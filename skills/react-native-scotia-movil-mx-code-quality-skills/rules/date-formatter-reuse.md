@@ -9,56 +9,42 @@ tags: dates, Intl.DateTimeFormat, toLocaleDateString, performance, FlatList, ren
 
 **Impact: MEDIUM**
 
-Building an `Intl.DateTimeFormat` is expensive (locale data lookup);
-`format()` on an existing one is cheap. `toLocaleDateString(locale, options)`
-builds a new formatter internally on **every** call. Inside a render, a
-`renderItem`, a `.map()` or a loop that cost is paid once per item and per
-render.
+Building an `Intl.DateTimeFormat` is expensive; `format()` is cheap.
+`toLocaleDateString(locale, options)` rebuilds a formatter every call.
 
 | Situation | Where the formatter lives |
 | --- | --- |
-| Fixed locale + options | module scope of the util (`const xFormatter = new Intl.DateTimeFormat(…)`) |
-| Options depend on props / state | `useMemo(() => new Intl.DateTimeFormat(…), [deps])` in the hook / view-model |
-| One label, outside lists | `toLocaleDateString(dates.locale, options)` is acceptable |
+| Fixed locale + options | module scope (`const xFormatter = new Intl.DateTimeFormat(…)`) |
+| Options depend on props/state | `useMemo(() => new Intl.DateTimeFormat(…), [deps])` |
+| One label, outside lists | `toLocaleDateString(...)` acceptable |
 
-Formatting for a list should happen in the mapper (`toUiModel`) so the UI
-model already carries the text — the item component then renders a string.
+For lists, format in the mapper (`toUiModel`) so the UI model carries the text.
 
-**Incorrect:**
+**Incorrect / Correct:**
 
 ```tsx
-const renderItem = ({ item }: ListRenderItemInfo<MovementUiModel>) => (
-  <CanvasText>
-    {new Intl.DateTimeFormat(dates.locale, dates.formats.shortDate).format(item.date)} {/* ❌ one formatter per item */}
-  </CanvasText>
-);
+// ❌ one formatter per item / per call
+<Text>
+  {new Intl.DateTimeFormat(dates.locale, dates.formats.shortDate).format(
+    item.date,
+  )}
+</Text>;
 
-movements.map((movement) => movement.date.toLocaleDateString(dates.locale, dates.formats.shortDate)); // ❌
-```
-
-**Correct:**
-
-```ts
-// screens/movements/mapper/movement.mapper.ts
+// ✅ once per module, formatted in the mapper
 const shortDateFormatter = new Intl.DateTimeFormat(dates.locale, {
   ...dates.formats.shortDate,
   timeZone: dates.timeZone,
-}); // ✅ once per module
-
+});
 export const MovementMapper = {
   toUiModel({ amount, date, id }: MovementDomainModel): MovementUiModel {
-    return { amount, dateText: shortDateFormatter.format(date), id }; // ✅ text ready for the UI
+    return { amount, dateText: shortDateFormatter.format(date), id };
   },
 };
 ```
 
-**Detection:** `node <skill>/scripts/scan.mjs --rule=date-formatter-reuse`
-(`new Intl.DateTimeFormat(` inside a function body without `useMemo`;
-`toLocale*String(` / `Intl.DateTimeFormat` inside `.map(`, `renderItem`,
-`for` / `forEach`).
+**Detection:** `node <skill>/scripts/scan.mjs --rule=date-formatter-reuse`.
 
 **Correction:**
 
-1. Move the formatter to module scope (or `useMemo` when its options change).
-2. Prefer formatting in the mapper; the UI model exposes `<field>Text`.
-3. `<typecheck_cmd>`.
+1. Move the formatter to module scope (or `useMemo` when options change).
+2. Prefer formatting in the mapper; `<typecheck_cmd>`.

@@ -1,62 +1,55 @@
 ---
-title: Async flows with try/catch and fallback UI
+title: Async flows in the view-model — branch on Result, no try/catch
 impact: MEDIUM
-impactDescription: prevents rejected promises, hung states, and unresponsive navigation
-tags: api, async, try-catch, error-handling, fallback-ui, navigation
+impactDescription: keeps error handling in the network layer and every gateway outcome handled
+tags: api, async, error-handling, result, view-model, navigation
 ---
 
-## Async flows with try/catch and fallback UI
+## Async flows in the view-model — branch on Result, no try/catch
 
 **Impact: MEDIUM**
 
-When an `async` function controls navigation, loading state, or mutations, it
-must catch failures explicitly. If a promise rejects without handling, the UI
-can freeze, lose the error state, or skip the fallback path.
+Errors of any kind (network, HTTP, parsing, timeouts) are already handled by
+the network layer library, and the gateway always resolves to
+`Result<T, ServiceError>`. View-models must **not** use `try/catch` nor
+`.catch()`: they only branch on the result — success and failure — and both
+branches must be handled (loading off, fallback UI / navigation on failure).
 
-**Incorrect (await without catch or fallback):**
+**Incorrect / Correct:**
 
-```tsx
-const handleContinue = async () => {
-  const result = await executePayment(accountId, accountClabe);
-  navigation.navigate(LossMitigationToolRoutes.Ticket, {
-    data: buildTicket(result),
-  });
-};
+```ts
+// ❌ try/catch in the view-model (duplicates the network layer)
+try {
+  const result = await itemGateway.createItem(item);
+  navigation.navigate(Routes.Ticket, { data: result.value });
+} catch (error) {
+  navigation.navigate(Routes.Error, { error: normalizeError(error) });
+}
+
+// ❌ failure branch ignored
+const result = await itemGateway.createItem(item);
+navigation.navigate(Routes.Ticket, { data: result.value });
+
+// ✅ branch on success / failure, no try/catch
+const result = await itemGateway.createItem(item);
+setUiState((s) => ({ ...s, isLoading: false }));
+if (!result.isSuccess) {
+  navigation.navigate(Routes.Error, { error: result.error });
+  return;
+}
+navigation.navigate(Routes.Ticket, {
+  data: TicketMapper.toUiModel(result.value),
+});
 ```
 
-**Correct (explicit catch and visible fallback):**
+**Detection:**
 
-```tsx
-const handleContinue = useCallback(async () => {
-  try {
-    const result = await executePayment(accountId, accountClabe);
-
-    if (!result.success) {
-      navigation.navigate(LossMitigationToolRoutes.Error, {
-        error: result.error,
-      });
-      return;
-    }
-
-    navigation.navigate(LossMitigationToolRoutes.Ticket, {
-      data: buildTicket(result),
-    });
-  } catch (error) {
-    navigation.navigate(LossMitigationToolRoutes.Error, {
-      error: normalizeError(error),
-    });
-  }
-}, [accountClabe, accountId, executePayment, navigation]);
+```bash
+grep -rnE "\btry\s*\{|\bcatch\s*\(|\.catch\(" src --include="*.view-model.ts"
 ```
 
-**Rules:**
+**Correction:**
 
-1. Every `await` that affects navigation, loading state, or persistence must have `try/catch`.
-2. Do not swallow errors silently: translate them into a fallback UI or a typed result.
-3. If a flow cannot recover, move it to an error screen/modal or, for render errors, complement it with an `ErrorBoundary`.
-
-**In this repo:** `payment-selector.screen.tsx` and other view models trigger
-async flows that end in navigation; this rule prevents rejected promises with
-no exit for the user.
-
-Reference: [MDN — try...catch](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch)
+1. Remove the `try/catch` / `.catch()` and keep the awaited gateway call.
+2. Branch on the `Result`: failure → loading off + fallback (error
+   screen/modal or error in `UiState`); success → `toUiModel` + continue.

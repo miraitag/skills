@@ -10,128 +10,58 @@ skill: values-conventions
 
 **Impact: MEDIUM**
 
-Rules for `src/private/values/` (configurable per project with `values_root` in
-`.scotia-audit/profile.md`).
+Rules for `src/private/values/` (`values_root` in the profile overrides the path).
 
-### Structure
+| File | Export | Holds |
+| --- | --- | --- |
+| `colors.ts` | `colors` | feature color tokens not in the design-system theme |
+| `dimens.ts` | `dimens` | sizes, spacing, radii |
+| `strings.ts` | `strings` | every screen text + `common.empty` + dynamic text factories |
+| `regex.ts` | `regex` | every regular expression |
+| `dates.ts` | `dates` | date/time formats, `locale`, `timeZone` |
 
-```
-values/
-├── colors.ts    # feature-only color tokens (fallback after canvasTheme)
-├── dimens.ts    # dimension / spacing tokens
-├── strings.ts   # every screen text + strings.common.empty
-├── regex.ts     # every regular expression
-└── dates.ts     # every date / time format
-```
+1. One kebab-case file per value type, each exporting a constant object grouped
+   by domain/screen. No logic in `colors.ts`, `dimens.ts`, `regex.ts` or
+   `dates.ts`; pure factory functions are allowed only in `strings.ts` to build
+   dynamic text from parameters (`strings.common.daysAgo(days)`,
+   `strings.account.balanceLabel(name)`). No side-effects or business logic.
+2. Screen texts live in `strings.ts`; never literals in screens/components/
+   view-models. Exception: component configuration literals (`variant="primary"`,
+   `keyboardType="numeric"`, route/icon names, `testID`).
+3. Empty strings are `strings.common.empty` (including `useState('')` and
+   `defaultValues`).
+4. Regex literals (`/…/`, `new RegExp('fixed')`) live in `regex.ts` (runtime
+   patterns from data are allowed).
+5. Date format strings and `Intl` option objects live in `dates.ts`.
 
-| File         | Export     | Holds                                                     | Consumed as                      |
-| ------------ | ---------- | --------------------------------------------------------- | -------------------------------- |
-| `colors.ts`  | `colors`   | Feature color tokens **not** available in `canvasTheme`   | `colors.transfer.highlight`      |
-| `dimens.ts`  | `dimens`   | Sizes, spacing, radii specific to the feature             | `dimens.card.radius`             |
-| `strings.ts` | `strings`  | Screen copy, validation messages, `common.empty`          | `strings.beneficiaries.title`    |
-| `regex.ts`   | `regex`    | Regular expressions (validation, masks, parsing)          | `regex.basicPasswordRegex`       |
-| `dates.ts`   | `dates`    | `Intl` format options / patterns, `locale`, `timeZone`    | `dates.formats.shortDate`        |
+(Hardcoded colors → code-quality `conv-design-tokens`; which date API → `date-*`.)
 
-### Rules
-
-1. **One kebab-case file per value type** in `values/`, each exporting a
-   constant object grouped by domain/screen:
-   `export const strings = { common: { empty: '' }, beneficiaries: { … } }`.
-2. **Screen texts live in `strings.ts`.** Any text the user reads on a
-   screen — titles, labels, placeholders, buttons, messages, accessibility
-   labels, validation messages — is consumed from `strings`, never written as a
-   literal in screens, components or view-models.
-   - **Exception — component configuration:** string literals that configure a
-     component or select a variant are not copy and stay inline
-     (`variant="primary"`, `size="small"`, `type="outlined"`, `mode="onChange"`,
-     `keyboardType="numeric"`, `accessibilityRole="button"`, `testID="…"`,
-     route names, icon names).
-3. **Empty strings are `strings.common.empty`.** No `''` / `""` in screens,
-   components, view-models, hooks, mappers or utils — including `useState('')`,
-   `defaultValues` and fallbacks (`value ?? strings.common.empty`).
-4. **Regular expressions live in `regex.ts`.** No regex literal (`/…/`) or
-   `new RegExp('…')` with a fixed pattern outside `values/regex.ts`. Patterns
-   that arrive at runtime (e.g. a field descriptor's `pattern`) are data, not
-   literals, and are allowed.
-5. **Date formats live in `dates.ts`.** Format strings (`'DD/MM/YYYY'`,
-   `'yyyy-MM-dd'`, `'HH:mm'`) and `Intl.DateTimeFormat` / `toLocaleDateString`
-   option objects are declared once in `dates` and reused. *Which* date API is
-   used (`Date`, `Intl`, a library), locale / time zone and date correctness
-   are reviewed by the code-quality **Dates** rules (`date-*`).
-6. **Colors:** `canvasTheme` first; `values/colors.ts` only for colors the
-   design system does not provide. Detection and fixing of hardcoded colors is
-   the code-quality rule `conv-design-tokens` (single owner), which uses this
-   file as its fallback location.
-7. **No logic in `values/`**: constant data only (no functions, no hooks).
-
-**Incorrect:**
+**Incorrect / Correct:**
 
 ```tsx
-// beneficiaries.screen.tsx
-const [alias, setAlias] = useState('');                       // ❌ empty literal
-const isValidClabe = /^\d{18}$/.test(clabe);                   // ❌ regex literal
-const date = transfer.date.toLocaleDateString(dates.locale, { day: '2-digit', month: '2-digit', year: 'numeric' }); // ❌ inline options
-<CanvasText>Mis beneficiarios</CanvasText>                     // ❌ screen text literal
-<CanvasTextField labelParams={{ text: 'Alias' }} />            // ❌ label literal
-```
+const [name, setName] = useState(""); // ❌  →  useState(strings.common.empty)
+const ok = /^\d{18}$/.test(code); // ❌  →  regex.code.test(code)
+<Text>My items</Text>; // ❌  →  <Text>{strings.item.title}</Text>
 
-**Correct:**
-
-```ts
-// values/strings.ts
-export const strings = {
-  beneficiaries: { aliasLabel: 'Alias', title: 'Mis beneficiarios' },
-  common: { empty: '' },
-};
-
-// values/regex.ts
-export const regex = {
-  clabe: /^\d{18}$/,
-};
-
-// values/dates.ts
-export const dates = {
-  formats: {
-    shortDate: { day: '2-digit', month: '2-digit', year: 'numeric' },
-    time: { hour: '2-digit', minute: '2-digit' },
-  } satisfies Record<string, Intl.DateTimeFormatOptions>,
-  locale: 'es-MX',
-  timeZone: 'America/Mexico_City',
-};
-```
-
-```tsx
-// beneficiaries.screen.tsx
-const [alias, setAlias] = useState(strings.common.empty);       // ✅
-const isValidClabe = regex.clabe.test(clabe);                   // ✅
-const date = transfer.date.toLocaleDateString(dates.locale, dates.formats.shortDate); // ✅
-<CanvasText>{strings.beneficiaries.title}</CanvasText>          // ✅
-<CanvasTextField labelParams={{ text: strings.beneficiaries.aliasLabel }} /> // ✅
-<CanvasButton variant="primary" size="small" />                 // ✅ configuration, not copy
+const label = strings.common.daysAgo(days); // ✅ dynamic text in strings.ts
 ```
 
 **Detection:**
 
 ```bash
 V=src/private/values
-# Text literals in JSX children and in text props / text keys
 grep -rnE ">[[:space:]]*[A-Za-zÁÉÍÓÚáéíóúñÑ¿¡][^<>{}]{2,}<" src/private --include="*.tsx" | grep -v "strings\."
-grep -rnE "(title|label|text|placeholder|subtitle|description|message|errorText|helperText|accessibilityLabel|accessibilityHint)(=|:)[[:space:]]*['\"][^'\"]*[A-Za-zÁÉÍÓÚáéíóúñ]" src/private --include="*.ts*" | grep -v "^$V"
-# Empty string literals
+grep -rnE "(title|label|text|placeholder|subtitle|description|message|errorText|helperText|accessibilityLabel)(=|:)[[:space:]]*['\"][^'\"]*[A-Za-zÁÉÍÓÚáéíóúñ]" src/private --include="*.ts*" | grep -v "^$V"
 grep -rnE "''|\"\"" src/private --include="*.ts*" | grep -v "^$V"
-# Regex literals / fixed RegExp outside values/regex.ts
 grep -rnE "(\(|=|,|:)[[:space:]]*/[^/*[:space:]][^/]*/[dgimsuy]*[[:space:]]*[.,;)]|new RegExp\(['\"\`]" src/private --include="*.ts*" | grep -v "^$V"
-# Date format literals outside values/dates.ts
-grep -rnE "['\"](DD|dd|D|d)[/.-](MM|M)[/.-](YYYY|yyyy|YY|yy)['\"]|['\"](YYYY|yyyy)-(MM)-(DD|dd)['\"]|['\"](HH|hh):mm(:ss)?['\"]" src/private --include="*.ts*" | grep -v "^$V"
-# Functions inside values (not allowed)
-grep -rnE "=>|function" $V
+grep -rnE "['\"](DD|dd|D|d)[/.-](MM|M)[/.-](YYYY|yyyy|YY|yy)['\"]|['\"](HH|hh):mm(:ss)?['\"]" src/private --include="*.ts*" | grep -v "^$V"
+grep -rnE "=>|function" $V --include="*.ts" | grep -v "strings\.ts$"
 ```
 
 **Correction:**
 
-1. Move texts to `strings.ts` (grouped by screen) and consume `strings.<screen>.<key>`.
-2. Replace every `''` / `""` with `strings.common.empty`.
-3. Move regex literals to `regex.ts` and consume `regex.<name>`.
-4. Move date formats / `Intl` options to `dates.ts` and consume `dates.<group>.<name>`.
-5. Create the missing `values/*.ts` file if the project does not have it yet.
-6. `pnpm typecheck` + `pnpm lint`.
+1. Move texts to `strings.ts`; replace every `''`/`""` with `strings.common.empty`.
+2. For dynamic strings, use pure factories in `strings.ts` instead of inline template strings in screens/components.
+3. Move regex literals to `regex.ts`, date formats/`Intl` options to `dates.ts`.
+4. Create any missing `values/*.ts`.
+5. `pnpm typecheck` + `pnpm lint`.

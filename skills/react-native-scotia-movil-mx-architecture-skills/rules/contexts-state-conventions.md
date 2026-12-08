@@ -10,67 +10,56 @@ skill: contexts-state-conventions
 
 **Impact: HIGH**
 
-Rules for context-backed global state in `src/private/presentation/contexts/state/`.
+Rules for the repository's **global state** (context-backed) in
+`src/private/presentation/contexts/state/`. Does not apply to a screen's
+`UiState`: that is presentation state owned by the view-model
+(→ `presentation-view-model-conventions`).
 
-### Structure
+1. kebab-case with role suffix: `*.state.ts` (contract) and `*.state-impl.ts`
+   (implementation/adapter); consumer hooks `use<Feature>ProviderState.ts`.
+2. `*.state.ts` defines only the state contract (shape + actions). No host
+   dependencies, gateways or navigation.
+3. Single, explicit ownership: either the provider creates the state (then it is
+   not a prop) or a parent injects it (then the provider forwards that instance
+   and never `new XProviderStateImpl()`). Never both.
+4. State hooks are accessors only.
+5. Boundary: context state is **shared business state between screens**, so it
+   is typed with domain models (`XDomainModel`) and primitives only — never
+   `XUiModel`, `XDataModel` or a screen `UiState`. Only view-models read/write
+   it (never screens/components); each view-model maps it to UI models with
+   `toUiModel` before putting it in its `UiState`.
+6. Prefer a namespaced payload + top-level provider interface.
 
+**Correct:**
+
+```ts
+export namespace ItemsProviderState {
+  export interface Items {
+    data: ItemDomainModel[];
+  }
+}
+export interface ItemsProviderState {
+  getItems: () => ItemsProviderState.Items | null;
+  setItems: (items: ItemsProviderState.Items | null) => void;
+}
 ```
-contexts/
-├── mobile-top-up.context.tsx
-├── provider/
-│   ├── mobile-top-up.provider.tsx
-│   └── mobile-top-up.provider.props.tsx
-├── hooks/
-│   └── useRechargeProviderState.ts
-└── state/
-    └── recharge/
-        ├── recharge-provider.state.ts
-      └── recharge-provider.state-impl.ts   # optional host-owned or internal implementation
-```
 
-### Rules
-
-1. **kebab-case names** with explicit role suffixes: `*.state.ts` for the
-   contract and `*.state-impl.ts` only for an implementation or adapter. State
-   consumer hooks follow `use<Feature>ProviderState.ts` in `contexts/hooks/`.
-2. **`*.state.ts` defines the state contract only**: the serializable shape,
-   the actions, and the public provider-facing contract. Do not mix host
-   dependencies, gateways, or navigation concerns into these files.
-3. **State ownership is single and explicit**:
-    - If the provider creates the state internally, `*.provider.props.tsx` must
-       not declare that state as an input prop.
-    - If the state is injected by a parent or host app, the provider must
-       consume that prop and must not replace it with `new XProviderStateImpl()`.
-    - Host-injected state is valid in feature libraries embedded into a native
-       host app. The rule is not “provider-created only”; the rule is “one clear
-       owner, no shadow instance inside the provider”.
-4. **Context state hooks are accessors only**: they read the state contract
-   from the context. They do not create or mutate state by themselves.
-
-> **Not here:** `.ts` vs `.tsx` for hooks is owned by `hooks-conventions`. The
-> guard that throws outside the provider (`state-context-api`) and whether the
-> state is *reactive* (`state-context-reactivity`) are audited by
-> `react-native-scotia-movil-mx-code-quality-skills`.
+(Guard and reactivity → code-quality `state-context-api` / `state-context-reactivity`.)
 
 **Detection:**
 
 ```bash
-# State contracts / implementations outside contexts/state
 find src/private/presentation -type f \( -name "*.state.ts" -o -name "*.state-impl.ts" \)
-# Double ownership = BOTH at once (each one alone is valid):
-#   the provider props declare the state AND the provider instantiates it
 grep -rlE "ProviderState" src/private/presentation/contexts/provider/*.provider.props.tsx
 grep -rlE "new .*ProviderStateImpl\(" src/private/presentation/contexts/provider/*.provider.tsx
+grep -rnE "export namespace .*ProviderState\s*\{|export interface .*ProviderState\s*\{" src/private/presentation/contexts/state
 ```
 
 **Correction:**
 
-1. Move the contract to `contexts/state/<feature>/` and keep only state-related
-   types there.
-2. Rename files and hooks to the `*.state.ts` / `*.state-impl.ts` /
-   `use<Feature>ProviderState.ts` pattern.
-3. Remove internal provider state from `*.provider.props.tsx` unless a parent
-   or host app truly injects it.
-4. If the state is injected, forward that exact instance. If it is internal,
-   build it only inside the provider.
-5. `pnpm typecheck` + `pnpm lint`.
+1. Move the contract to `contexts/state/<feature>/`; keep only state types.
+2. Rename to the `*.state.ts` / `*.state-impl.ts` / `use<Feature>ProviderState.ts`
+   pattern.
+3. Enforce single ownership (forward the injected instance or build it only in
+   the provider).
+4. `pnpm typecheck` + `pnpm lint`.

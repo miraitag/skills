@@ -9,44 +9,26 @@ tags: apis, community-modules, hardware, biometrics, isSensorAvailable
 
 **Impact: HIGH**
 
-For modules that depend on hardware (biometrics, camera, GPS), always verify
-availability BEFORE invoking the main API. The module instance should be created
-only once, outside of the functions.
+For hardware modules (biometrics, camera, GPS) verify availability before
+invoking the main API, and create the module instance once at module level.
 
-**Incorrect (no check, instance per call):**
+**Incorrect / Correct:**
 
 ```tsx
-import ReactNativeBiometrics from 'react-native-biometrics';
-
-async function authenticateUser(): Promise<boolean> {
-  // ❌ Instance created on every call
+// ❌ instance per call, no availability check → crash on devices without the sensor
+async function authenticate() {
   const rnBiometrics = new ReactNativeBiometrics();
-
-  // ❌ Without isSensorAvailable(): on devices without a sensor → unhandled exception
   const { success } = await rnBiometrics.simplePrompt({
-    promptMessage: 'Confirm your identity',
+    promptMessage: "Confirm",
   });
   return success;
 }
-```
 
-**Correct (singleton + prior check):**
-
-```tsx
-import ReactNativeBiometrics from 'react-native-biometrics';
-
-// ✅ Singleton instance created ONLY ONCE at module level
+// ✅ singleton + early guard
 const rnBiometrics = new ReactNativeBiometrics();
-
-async function authenticateUser(): Promise<boolean> {
-  // ✅ isSensorAvailable(): checks hardware AND enrolled biometrics
-  // Returns { available: boolean, biometryType: 'FaceID' | 'TouchID' | 'Biometrics' }
+async function authenticate() {
   const { available, biometryType } = await rnBiometrics.isSensorAvailable();
-
-  // ✅ Early guard: clean return if the hardware is not available
   if (!available) return false;
-
-  // ✅ simplePrompt is only called once we know the sensor exists
   const { success } = await rnBiometrics.simplePrompt({
     promptMessage: `Confirm with ${biometryType}`,
   });
@@ -55,8 +37,3 @@ async function authenticateUser(): Promise<boolean> {
 ```
 
 Reference: [React Native Directory](https://reactnative.directory/)
-
-**In this repo:** the library does not integrate hardware modules. The current
-native dependencies are UI/animation ones (`react-native-svg`,
-`react-native-reanimated`, `react-native-gesture-handler`). Apply this
-availability check in the host app when using sensors.

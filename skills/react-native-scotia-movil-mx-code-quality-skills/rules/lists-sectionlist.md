@@ -9,82 +9,35 @@ tags: lists, SectionList, sections, headers, virtualization
 
 **Impact: HIGH**
 
-`SectionList` is the virtualized version for lists with sections (agendas,
-grouped catalogs). It renders only the visible items. The required format is
-`{ title: string; data: T[] }[]`. `stickySectionHeadersEnabled` pins the
-headers natively while scrolling.
+Use `SectionList` (virtualized) for grouped lists. Data shape is
+`{ title: string; data: T[] }[]`; `stickySectionHeadersEnabled` pins headers
+natively. Memoize item and header.
 
-**Incorrect (ScrollView + nested map):**
-
-```tsx
-// ❌ ScrollView renders all contacts in memory
-const ContactList = ({ sections }: Props) => (
-  <ScrollView>
-    {sections.map((section) => (
-      <View key={section.letter}>
-        <View style={styles.header}>
-          <Text>{section.letter}</Text>
-        </View>
-        {/* ❌ No key on the inner children */}
-        {section.contacts.map((contact) => (
-          <View style={styles.item}>
-            <Text>{contact.name}</Text>
-          </View>
-        ))}
-      </View>
-    ))}
-  </ScrollView>
-);
-```
-
-**Correct (SectionList with typed data):**
+**Incorrect / Correct:**
 
 ```tsx
-interface Contact {
-  id: string;
-  name: string;
-  phone: string;
-}
-// ✅ SectionList expects { title: string; data: T[] }[]
-interface Section {
-  data: Contact[];
-  title: string;
-}
+// ❌ ScrollView + nested map renders everything
+<ScrollView>
+  {sections.map((s) => (/* … */))}
+</ScrollView>
 
-const ContactItem = memo(({ name, phone }: Omit<Contact, 'id'>) => (
-  <View style={styles.item}>
-    <Text style={styles.name}>{name}</Text>
-    <Text style={styles.phone}>{phone}</Text>
-  </View>
-));
-
-const SectionHeader = memo(({ title }: { title: string }) => (
-  <View style={styles.header}>
-    <Text style={styles.headerText}>{title}</Text>
-  </View>
-));
+// ✅ typed SectionList
+interface Section { data: Contact[]; title: string; }
+const ContactItem = memo(({ name, phone }: Omit<Contact, 'id'>) => (/* … */));
+const SectionHeader = memo(({ title }: { title: string }) => (/* … */));
 
 const ContactList = ({ sections }: { sections: Section[] }) => (
   <SectionList
     sections={sections}
     keyExtractor={(item) => item.id}
-    renderItem={({ item }) => (
-      <ContactItem name={item.name} phone={item.phone} />
-    )}
-    renderSectionHeader={({ section }) => (
-      <SectionHeader title={section.title} />
-    )}
-    stickySectionHeadersEnabled // ✅ Native sticky headers
+    renderItem={({ item }) => <ContactItem name={item.name} phone={item.phone} />}
+    renderSectionHeader={({ section }) => <SectionHeader title={section.title} />}
+    stickySectionHeadersEnabled
     removeClippedSubviews
   />
 );
 ```
 
-**In this repo:** `SectionList` is currently not used — grouped lists are
-handled by flattening the sections into entries and using `FlatList` with
-`ListHeaderComponent` (see `buildDataListEntries` +
-[DataList.tsx](src/scotia-lego-ui/src/components/dataList/DataList.tsx)). If
-`SectionList` is introduced, follow this typed pattern (`{ title; data: T[] }[]`),
-memoize the item and header, and take colors from `canvasTheme`.
+**Detection:** grouped data rendered through `ScrollView` + nested `.map()`.
 
 Reference: [SectionList — React Native Docs](https://reactnative.dev/docs/sectionlist)

@@ -10,40 +10,30 @@ skill: domain-gateway-conventions
 
 **Impact: HIGH**
 
-Rules for `src/private/domain/gateway/*.gateway.ts`. Defines the contract that
-the data layer implements.
+Rules for `src/private/domain/gateway/*.gateway.ts` — the contract the data
+layer implements.
 
-1. **File**: `*.gateway.ts` under `src/private/domain/gateway/`.
-2. **Interface only** — no implementation (that lives in `*.gateway.impl.ts`).
-3. **Methods = operations** and DO use verbs: `getAccounts`, `searchBanks`.
-4. **Parameters and returns reference ONLY domain models** (`XDomainModel`) —
-   never data models or UI models.
-5. **Return** always `Promise<Result<T, ServiceError>>` where `T` is a domain
-   model, `domain model[]`, or `void` for writes.
+1. Interface only (no implementation; that is `*.gateway.impl.ts`).
+2. Methods are operations and use verbs (`getItems`, `searchCategories`).
+3. Return always `Promise<Result<T, ServiceError>>` (`T` = domain model,
+   `domain model[]`, or `void` for writes).
 
-**Incorrect:**
+(Only domain types in params/returns → `layer-boundaries-conventions`.)
 
-```ts
-getAccounts(): Promise<AccountsDataModel.Response.Payload>;   // ❌ data model + no Result
-```
-
-**Correct:**
+**Incorrect / Correct:**
 
 ```ts
-getAccounts(): Promise<Result<AccountDomainModel[], ServiceError>>;   // ✅
+getItems(): Promise<ItemsDataModel.Response.Payload>;            // ❌ data model, no Result
+getItems(): Promise<Result<ItemDomainModel[], ServiceError>>;   // ✅
 ```
 
 **Detection:**
 
 ```bash
-grep -rn "DataModel\|UiModel" src/private/domain/gateway
-grep -rn "from '.*/data/\|from '.*/presentation/" src/private/domain/gateway
 grep -rnE "\):\s*Promise<" src/private/domain/gateway | grep -v "Result<"
 ```
 
 **Correction:**
 
-1. Replace every `DataModel`/`UiModel` reference with its domain equivalent.
-2. Ensure `Promise<Result<DomainType, ServiceError>>` in every method.
-3. Keep the verbs in the methods (correct, unlike in models).
-4. `pnpm typecheck`.
+1. Ensure `Promise<Result<DomainType, ServiceError>>` in every method.
+2. `pnpm typecheck`.

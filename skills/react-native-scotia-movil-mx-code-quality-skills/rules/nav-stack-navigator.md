@@ -9,85 +9,41 @@ tags: navigation, native-stack, TypeScript, RootStackParamList, transitions
 
 **Impact: HIGH**
 
-> **Scope:** native-stack vs JS stack, the ParamList passed as the navigator
-> generic, typed screen props and typed `navigate()` calls. Navigator / params
-> *files*, where the ParamList is declared and "no logic in the navigator" are
-> the architecture rule `navigation-conventions`.
+Use `@react-navigation/native-stack` (native-thread transitions) with the feature
+`ParamList` as the navigator generic. Screens read navigation and params through
+**typed hooks**, never through `route`/`navigation` screen props and never as
+individual component props. Wrap every `navigate()` in a named `handleNavigateTo*`
+handler passed by reference.
 
-`@react-navigation/native-stack` uses UINavigationController (iOS) and
-FragmentManager (Android) — transitions on the native thread without JavaScript.
-`RootStackParamList` guarantees that route names and param types are correct at
-compile time.
+> Navigator/param _files_ and "no logic in the navigator" → `navigation-conventions`.
 
-**Incorrect (JS stack + no route typing):**
+**Incorrect / Correct:**
 
 ```tsx
-import { createStackNavigator } from '@react-navigation/stack'; // ❌ JS stack
-
-const Stack = createStackNavigator(); // ❌ No typing
-
-const HomeScreen = ({ navigation }: { navigation: any }) => (
-  // ❌ any
-  <Pressable onPress={() => navigation.navigate('Profile', { userId: '123' })}>
-    {/* TypeScript does not validate the route name or the params */}
-  </Pressable>
-);
-```
-
-**Correct (native-stack + typed RootStackParamList):**
-
-```tsx
-import {
-  createNativeStackNavigator,
-  NativeStackScreenProps,
-} from '@react-navigation/native-stack';
-
-// ✅ Typed contract of all routes and their parameters
-type RootStackParamList = {
-  Home: undefined;
-  Profile: { userId: string };
-  Settings: { section?: string };
+// ❌ JS stack, untyped hook, params as props, inline navigate
+const Stack = createStackNavigator();
+const ItemsScreen = ({ itemId }: { itemId: string }) => {
+  const navigation = useNavigation();
+  return (
+    <Pressable onPress={() => navigation.navigate("Error", { frontCode })} />
+  );
 };
 
-type HomeProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
-type ProfileProps = NativeStackScreenProps<RootStackParamList, 'Profile'>;
+// ✅ native-stack + typed hooks + handler by reference
+const Stack = createNativeStackNavigator<FeatureParams>();
+const ItemsScreen = () => {
+  const navigation = useNavigation<NavigationProp<FeatureParams>>();
+  const route = useRoute<RouteProp<FeatureParams, "Items">>();
+  const { itemId } = route.params;
 
-const Stack = createNativeStackNavigator<RootStackParamList>();
+  const handleNavigateToError = () =>
+    navigation.navigate("Error", { frontCode });
 
-const HomeScreen = ({ navigation }: HomeProps) => (
-  <Pressable
-    // ✅ TypeScript validates the route name and param types
-    onPress={() => navigation.navigate('Profile', { userId: 'user-42' })}
-  >
-    <Text>{strings.home.viewProfile}</Text>
-  </Pressable>
-);
-
-const ProfileScreen = ({ route }: ProfileProps) => (
-  // ✅ route.params.userId typed as string
-  <Text>
-    {strings.profile.userLabel} {route.params.userId}
-  </Text>
-);
-
-export default function App() {
-  return (
-    <NavigationContainer>
-      <Stack.Navigator
-        screenOptions={{
-          animation: 'ios_from_right', // ✅ Native OS animation
-        }}
-      >
-        <Stack.Screen name="Home" component={HomeScreen} />
-        <Stack.Screen name="Profile" component={ProfileScreen} />
-      </Stack.Navigator>
-    </NavigationContainer>
-  );
-}
+  return <Pressable onPress={handleNavigateToError} />;
+};
 ```
 
-Reference: [Native Stack Navigator — React Navigation](https://reactnavigation.org/docs/native-stack-navigator)
+**Detection:** `grep -rn "createStackNavigator\|useNavigation()\|useRoute()\|NativeStackScreenProps" src`
+and inline `onPress={() => navigation.navigate`.
 
-**In this repo:** the UI library does not include navigation; the integration
-harness is Storybook (`example/.rnstorybook`). This rule applies to the host app
-that consumes the components within its screens.
+Reference: [Native Stack Navigator — React Navigation](https://reactnavigation.org/docs/native-stack-navigator)

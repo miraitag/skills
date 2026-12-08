@@ -9,53 +9,25 @@ tags: lists, keys, map, reconciliation, keyExtractor, performance
 
 **Impact: HIGH**
 
-Keys must stably identify the element across renders. Using indices breaks
-reconciliation when the order changes, rows are inserted, or elements are
-filtered: React remounts cells, loses local state, and may animate the wrong
-elements.
+Keys must identify an element stably across renders. Index-based keys break
+reconciliation when order, insertion or filtering changes: React remounts cells
+and loses local state.
 
-**Incorrect (index-based keys or keys derived from order):**
-
-```tsx
-{
-  items.map((item, index) => (
-    <View key={index} style={styles.row}>
-      <Text>{item.label}</Text>
-    </View>
-  ));
-}
-
-<FlatList
-  data={items}
-  keyExtractor={(_, index) => index.toString()} // ❌ unstable key
-  renderItem={renderItem}
-/>;
-```
-
-**Correct (stable business key):**
+**Incorrect / Correct:**
 
 ```tsx
-{
-  items.map((item) => (
-    <View key={item.id} style={styles.row}>
-      <Text>{item.label}</Text>
-    </View>
-  ));
-}
+// ❌ index as key
+items.map((item, index) => <View key={index}>{/* … */}</View>);
+<FlatList keyExtractor={(_, index) => index.toString()} /* … */ />;
 
-<FlatList
-  data={items}
-  keyExtractor={(item) => item.id}
-  renderItem={renderItem}
-/>;
+// ✅ stable business key
+items.map((item) => <View key={item.id}>{/* … */}</View>);
+<FlatList keyExtractor={(item) => item.id} /* … */ />;
 ```
 
-**Rules:**
+Use `id` or an immutable business key; if none exists, derive one from the
+domain — never `index`.
 
-1. Use `id` or an immutable business key whenever one exists.
-2. If there is no `id`, derive a stable key from the domain; do not use `index`.
-3. In `FlatList`, `SectionList`, and `.map()`, the key must stay stable if the order changes.
-
-**In this repo:** there are already several `map()` and `keyExtractor` calls using the index or composite keys built with the index; this rule avoids unnecessary remounts in views such as selectors, tables, and repeated blocks.
+**Detection:** `grep -rn "key={index}\|key={i}\|(_, index) => index" src`
 
 Reference: [React Docs — Rendering Lists](https://react.dev/learn/rendering-lists)

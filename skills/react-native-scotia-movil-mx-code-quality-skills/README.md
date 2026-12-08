@@ -8,7 +8,7 @@ México projects: side effects and cleanup, hooks, context typing and
 reactivity, styles, hardcoded colors, lists, re-renders, components, RHF/Yup
 API usage, async error handling, navigation typing, animations, logging,
 pnpm security and dates (`Date` vs `Intl.DateTimeFormat` per usage, parsing,
-locale / time zone, date math). **62 rules in 11 categories.** File naming, folders and layers
+locale / time zone, date math). **63 rules in 11 categories.** File naming, folders and layers
 live in `react-native-scotia-movil-mx-architecture-skills`.
 
 ## Structure
@@ -32,7 +32,7 @@ live in `react-native-scotia-movil-mx-architecture-skills`.
 | Step 1 explored the repo and read the main source files | `scripts/scan.mjs` runs every detection; only its ~40-line output enters the context |
 | Rules had no detection commands: each rule meant reading files | Every rule except 4 judgment rules has a scanner check (or an ESLint mapping) |
 | Profile + 5 context questions on every run | `.scotia-audit/profile.md` is created once and shared with the architecture skill |
-| "Preliminary analysis" with *estimated* findings | Summary with *real* hit counts, only for rules that have hits |
+| "Preliminary analysis" with _estimated_ findings | Summary with _real_ hit counts, only for rules that have hits |
 | Every rule announced one by one, each with a transition dialog | Clean and N/A rules are silent; only selected rules with hits are reviewed |
 | Rules for libraries the project does not use were still reviewed | Rules are N/A automatically when their library is not in `package.json` |
 | Whole project audited every time | Default scope = changes vs the base branch once a baseline exists |
@@ -56,9 +56,9 @@ node <skill>/scripts/scan.mjs --skip=<rule>:<file>:<line> # add a finding to the
 
 ## Changes in v2
 
-- `conv-hooks-prefix` → **`state-rules-of-hooks`**: the hook *name* was a
+- `conv-hooks-prefix` → **`state-rules-of-hooks`**: the hook _name_ was a
   duplicate of the architecture rule `hooks-conventions`; this package now only
-  audits how hooks are *called*. Conventions has 5 rules, State and Hooks 11.
+  audits how hooks are _called_. Conventions has 5 rules, State and Hooks 11.
 - Removed the empty "Brownfield" section from `_sections.md`.
 - Scope notes added where a topic is shared with the architecture package
   (see the boundary table in that package's README): `state-context-api`,
@@ -116,7 +116,7 @@ node <skill>/scripts/scan.mjs --skip=<rule>:<file>:<line> # add a finding to the
 
 | Category | Impact | Rules |
 | --- | --- | --- |
-| Components | CRITICAL | 6 |
+| Components | CRITICAL | 7 |
 | TypeScript | HIGH | 5 |
 | State and Hooks | HIGH | 12 |
 | Styles | MEDIUM | 6 |

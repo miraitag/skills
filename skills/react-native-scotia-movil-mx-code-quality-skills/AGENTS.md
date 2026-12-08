@@ -1,8 +1,8 @@
 # react-native-scotia-movil-mx-code-quality-skills — AGENTS.md
 
-> Compiled document. Version 2.3.0  
+> Compiled document. Version 2.4.0  
 > Organization: Scotiabank México — Mobile Team  
-> 62 rules · 11 categories · React / React Native code quality
+> 63 rules · 11 categories · React / React Native code quality
 
 ---
 
@@ -115,10 +115,14 @@ Without explicit dimensions or `flex`, `Image` collapses to 0x0. Use
 const Avatar = ({ size = 40, uri }: AvatarProps) => {
   const imgStyle = useMemo(
     () => ({ width: size, height: size, borderRadius: size / 2 }),
-    [size]
+    [size],
   );
   return (
-    <Image accessibilityLabel={strings.avatar.accessibilityLabel} source={{ uri }} style={imgStyle} />
+    <Image
+      accessibilityLabel={strings.avatar.accessibilityLabel}
+      source={{ uri }}
+      style={imgStyle}
+    />
   );
 };
 ```
@@ -195,8 +199,8 @@ Use `Pick`, `Omit`, `Partial`, `Record` to derive types instead of
 copying and pasting interfaces.
 
 ```tsx
-type CreateUserPayload = Omit<User, 'id' | 'createdAt'>;
-type UserFormValues = Partial<Pick<User, 'name' | 'email'>>;
+type CreateUserPayload = Omit<User, "id" | "createdAt">;
+type UserFormValues = Partial<Pick<User, "name" | "email">>;
 ```
 
 ---
@@ -216,8 +220,20 @@ in the interface's alphabetical order, with no `...rest` and no `{...props}`
 spread into children.
 
 ```tsx
-export const BeneficiaryCard = ({ alias, bankName, onPress }: Readonly<BeneficiaryCardProps>) => …
+export const ItemCard = ({ category, name, onPress }: Readonly<ItemCardProps>) => …
 ```
+
+---
+
+### 2.6 Interface segregation — no `extends` / intersection between interfaces (HIGH)
+
+A props / params / contract interface declares only the members it uses. It
+must not `extends` another interface (`ReviewAndConfirmContentProps extends
+SlideToCompleteProps`) nor merge one via `&`: it inherits members it does not
+need and any change in the base silently changes it (ISP / SRP). Declare the
+members explicitly. Models → architecture `model-independence-conventions`.
+
+Details: [ts-interface-segregation.md](rules/ts-interface-segregation.md)
 
 ---
 
@@ -246,7 +262,7 @@ useEffect(() => {
   fetchData({ signal: controller.signal })
     .then((data) => setData(data))
     .catch((err) => {
-      if (err.name !== 'AbortError') setError(err);
+      if (err.name !== "AbortError") setError(err);
     });
   return () => {
     controller.abort();
@@ -264,7 +280,7 @@ are always new references — wrap them with `useCallback`.
 ```tsx
 const handlePress = useCallback(
   () => onItemPress(item.id),
-  [item.id, onItemPress]
+  [item.id, onItemPress],
 );
 const displayName = useMemo(() => `${item.firstName} ${item.lastName}`, [item]);
 ```
@@ -292,7 +308,7 @@ encapsulate it in a custom hook that validates that the context exists.
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }
 ```
@@ -307,10 +323,10 @@ object stored inside a memoized context value does not trigger re-renders.
 Expose a state snapshot plus actions instead of imperative `getState()` accessors.
 
 ```tsx
-const [rechargeState, setRechargeStateValue] = useState(INITIAL_RECHARGE_STATE);
+const [featureState, setFeatureStateValue] = useState(INITIAL_FEATURE_STATE);
 
-const setRechargeState = useCallback((patch: Partial<RechargeState>) => {
-  setRechargeStateValue((current) => ({ ...current, ...patch }));
+const setFeatureState = useCallback((patch: Partial<FeatureState>) => {
+  setFeatureStateValue((current) => ({ ...current, ...patch }));
 }, []);
 ```
 
@@ -322,7 +338,7 @@ Extract shared data logic into reusable generic hooks.
 
 ```tsx
 function useApi<T>(url: string) {
-  const [state, setState] = useState<FetchState<T>>({ status: 'idle' });
+  const [state, setState] = useState<FetchState<T>>({ status: "idle" });
   useEffect(() => {
     /* fetch logic */
   }, [url]);
@@ -370,19 +386,19 @@ flows.
 
 ```tsx
 useEffect(() => {
-  getAccounts();
-}, [getAccounts]);
+  getItems();
+}, [getItems]);
 
 useFocusEffect(
   useCallback(() => {
-    switch (lmtSelection.productType) {
-      case OpportunityProductType.TDC:
-        behavioralInsightsContract.changeContext('LMT_PAYMENT_TDC');
+    switch (selection.type) {
+      case ItemType.Primary:
+        analyticsContract.changeContext("ITEM_DETAIL");
         break;
       default:
         break;
     }
-  }, [behavioralInsightsContract, lmtSelection.productType])
+  }, [analyticsContract, selection.type]),
 );
 ```
 
@@ -397,7 +413,7 @@ justification.
 Call hooks only at the top level of components and custom hooks — never inside
 conditions, loops, nested callbacks, or after an early `return`. Move the
 condition into the hook (argument / `enabled` flag). Keep
-`react-hooks/rules-of-hooks` as `error`. The hook *name* (`use<Feature>`) is
+`react-hooks/rules-of-hooks` as `error`. The hook _name_ (`use<Feature>`) is
 audited by the architecture package (`hooks-conventions`).
 
 ---
@@ -420,8 +436,8 @@ Always use `StyleSheet.create` for static styles. For dynamic styles
 ```tsx
 const styles = StyleSheet.create({ card: { padding: 16, borderRadius: 8 } });
 const dynamicStyle = useMemo(
-  () => ({ color: active ? 'red' : 'gray' }),
-  [active]
+  () => ({ color: active ? "red" : "gray" }),
+  [active],
 );
 ```
 
@@ -447,7 +463,11 @@ iOS and Android.
 ```tsx
 const styles = StyleSheet.create({
   shadow: Platform.select({
-    ios: { shadowColor: colors.common.shadow, shadowOpacity: 0.1, shadowRadius: 4 },
+    ios: {
+      shadowColor: colors.common.shadow,
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+    },
     android: { elevation: 4 },
   }),
 });
@@ -568,7 +588,7 @@ are objects that change reference.
 const TransactionItem = React.memo(
   ({ item }: Props) => <View>...</View>,
   (prev, next) =>
-    prev.item.id === next.item.id && prev.item.status === next.item.status
+    prev.item.id === next.item.id && prev.item.status === next.item.status,
 );
 ```
 
@@ -584,7 +604,7 @@ render, breaking React's memoization.
 // ✅ Define outside the component or use useCallback
 const renderItem = useCallback(
   ({ item }: { item: Item }) => <ItemCard item={item} />,
-  []
+  [],
 );
 ```
 
@@ -615,10 +635,10 @@ to handle loading/success/error exhaustively.
 
 ```tsx
 type FetchState<T> =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'success'; data: T }
-  | { status: 'error'; error: string };
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "success"; data: T }
+  | { status: "error"; error: string };
 ```
 
 ---
@@ -628,9 +648,9 @@ type FetchState<T> =
 For independent requests use `Promise.all` instead of sequential `await`.
 
 ```tsx
-const [user, accounts] = await Promise.all([
+const [user, items] = await Promise.all([
   api.getUser(userId),
-  api.getAccounts(userId),
+  api.getItems(userId),
 ]);
 ```
 
@@ -644,7 +664,7 @@ from the dispatch context.
 ```tsx
 const CartStateContext = createContext<CartState | undefined>(undefined);
 const CartDispatchContext = createContext<Dispatch<CartAction> | undefined>(
-  undefined
+  undefined,
 );
 ```
 
@@ -726,11 +746,11 @@ Use `useFieldArray` for dynamic lists of fields. Always use
 ```tsx
 const { fields, append, remove } = useFieldArray({
   control,
-  name: 'beneficiaries',
+  name: "items",
 });
 {
   fields.map((field, index) => (
-    <BeneficiaryRow
+    <ItemRow
       key={field.id}
       index={index}
       control={control}
@@ -742,38 +762,34 @@ const { fields, append, remove } = useFieldArray({
 
 ---
 
-### 7.10 Async flows with try/catch and fallback UI (MEDIUM)
+### 7.10 Async flows in the view-model — branch on Result, no try/catch (MEDIUM)
 
-When an `async` function controls navigation, loading state, or mutations,
-it must catch failures explicitly. If a promise rejects without handling, the
-UI may freeze, lose the error state, or skip the fallback path.
+Errors of any kind are already handled by the network layer library; the
+gateway always resolves to `Result<T, ServiceError>`. View-models never use
+`try/catch` nor `.catch()` — they only branch on success / failure, and both
+branches must be handled.
 
-```tsx
-const handleContinue = useCallback(async () => {
-  try {
-    const result = await executePayment(accountId, accountClabe);
+```ts
+const continueFlow = useCallback(async () => {
+  const result = await itemGateway.createItem(
+    ItemCreationMapper.toDataModel(formFields),
+  );
+  setUiState((s) => ({ ...s, isLoading: false }));
 
-    if (!result.success) {
-      navigation.navigate(LossMitigationToolRoutes.Error, {
-        error: result.error,
-      });
-      return;
-    }
-
-    navigation.navigate(LossMitigationToolRoutes.Ticket, {
-      data: buildTicket(result),
-    });
-  } catch (error) {
-    navigation.navigate(LossMitigationToolRoutes.Error, {
-      error: normalizeError(error),
-    });
+  if (!result.isSuccess) {
+    navigation.navigate(FeatureRoutes.Error, { error: result.error });
+    return;
   }
-}, [accountClabe, accountId, executePayment, navigation]);
+
+  navigation.navigate(FeatureRoutes.Ticket, {
+    data: TicketMapper.toUiModel(result.value),
+  });
+}, [formFields, itemGateway, navigation]);
 ```
 
-**Practical rule:** every `await` that affects navigation, loading, or
-persistence must have `try/catch`. If a flow cannot recover, move it to an
-error screen/modal or complete it with an `ErrorBoundary` for render errors.
+**Practical rule:** no `try/catch` in `*.view-model.ts`; every awaited gateway
+call branches on the `Result` (failure → loading off + fallback UI/navigation;
+success → `toUiModel` + continue).
 
 ---
 
@@ -789,7 +805,7 @@ const { uiState, createNewPassword } = useCreateNewPasswordScreenViewModel();
 const {
   handleSubmit,
   formState: { isValid },
-} = useForm<FormFields>({ mode: 'onChange', resolver: yupResolver(schema) });
+} = useForm<FormFields>({ mode: "onChange", resolver: yupResolver(schema) });
 
 <CanvasNavigationLoadingButton
   onPress={handleSubmit(createNewPassword)} // ✅ validates, then delegates
@@ -807,10 +823,10 @@ memoize the schema and `defaultValues`, and `reset` the form when the fields
 change. One `<Controller>` per field keyed by `field.id`, no inline `rules`.
 
 ```tsx
-const schema = useMemo(() => createBeneficiarySchema(fields), [fields]);
+const schema = useMemo(() => createItemSchema(fields), [fields]);
 const defaultValues = useMemo(
   () => Object.fromEntries(fields.map((f) => [f.id, strings.common.empty])),
-  [fields]
+  [fields],
 );
 const { control, reset } = useForm<FormFields>({
   resolver: yupResolver(schema),
@@ -834,7 +850,7 @@ define `RootStackParamList` for compile-time route typing.
 
 ```tsx
 type RootStackParamList = { Home: undefined; Profile: { userId: string } };
-type HomeProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
+type HomeProps = NativeStackScreenProps<RootStackParamList, "Home">;
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 ```
@@ -951,15 +967,15 @@ Rules:
 **Incorrect:**
 
 ```ts
-const date = new Date(response.operation_date);  // ❌ '2026-10-04' → 3 Oct in Mexico
-const birthday = new Date('04/10/2026');          // ❌ non-ISO → Invalid Date on Hermes
-const due = new Date(year, month, day);           // ❌ month from the API is 1-based
+const date = new Date(response.operation_date); // ❌ '2026-10-04' → 3 Oct in Mexico
+const birthday = new Date("04/10/2026"); // ❌ non-ISO → Invalid Date on Hermes
+const due = new Date(year, month, day); // ❌ month from the API is 1-based
 ```
 
 **Correct:**
 
 ```ts
-// data/api/mapper/transfer.mapper.ts
+// data/api/mapper/item.mapper.ts
 const toLocalDate = (value: string): Date | undefined => {
   const match = regex.isoDate.exec(value); // values/regex.ts: /^(\d{4})-(\d{2})-(\d{2})$/
   if (!match) return undefined;
@@ -967,8 +983,11 @@ const toLocalDate = (value: string): Date | undefined => {
   return new Date(year, month - 1, day); // ✅ local calendar date
 };
 
-export const TransferMapper = {
-  toDomainModel({ amount, operation_date }: TransferDataModel.Response.Payload): TransferDomainModel {
+export const ItemMapper = {
+  toDomainModel({
+    amount,
+    operation_date,
+  }: ItemDataModel.Response.Payload): ItemDomainModel {
     return { amount, operationDate: toLocalDate(operation_date) };
   },
 };
@@ -1013,9 +1032,9 @@ export const TransferMapper = {
 **Incorrect:**
 
 ```ts
-date.toLocaleDateString();                                    // ❌ device locale
-new Intl.DateTimeFormat('es-MX', dates.formats.shortDate);   // ❌ literal locale
-const today = new Date().toISOString().split('T')[0];        // ❌ UTC: next day after 18:00
+date.toLocaleDateString(); // ❌ device locale
+new Intl.DateTimeFormat("es-MX", dates.formats.shortDate); // ❌ literal locale
+const today = new Date().toISOString().split("T")[0]; // ❌ UTC: next day after 18:00
 const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000); // ❌ manual offset
 ```
 
@@ -1024,18 +1043,21 @@ const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000); // �
 ```ts
 // values/dates.ts
 export const dates = {
-  formats: { shortDate: { day: '2-digit', month: '2-digit', year: 'numeric' } },
-  locale: 'es-MX',
-  timeZone: 'America/Mexico_City',
+  formats: { shortDate: { day: "2-digit", month: "2-digit", year: "numeric" } },
+  locale: "es-MX",
+  timeZone: "America/Mexico_City",
 };
 
-new Intl.DateTimeFormat(dates.locale, { ...dates.formats.shortDate, timeZone: dates.timeZone }); // ✅
+new Intl.DateTimeFormat(dates.locale, {
+  ...dates.formats.shortDate,
+  timeZone: dates.timeZone,
+}); // ✅
 
 // data/api/mapper/transfer.mapper.ts — transport format, built from local parts
 const toApiDate = (date: Date): string =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((part) => String(part).padStart(2, '0'))
-    .join('-'); // ✅ '2026-10-04' at 23:00 in Mexico
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-"); // ✅ '2026-10-04' at 23:00 in Mexico
 ```
 
 **Detection:** `node <skill>/scripts/scan.mjs --rule=date-locale-timezone`
@@ -1119,20 +1141,23 @@ across a day boundary and the logic cannot be tested with a fixed date.
 **Incorrect:**
 
 ```tsx
-const TransferSummary = ({ transfer }: TransferSummaryProps) => {
-  const today = new Date();                                    // ❌ new value each render
-  const isOverdue = transfer.dueDate.getTime() < Date.now();   // ❌ impure render
-  return <CanvasText>{new Date().getFullYear()}</CanvasText>;  // ❌ in JSX
+const ItemSummary = ({ item }: ItemSummaryProps) => {
+  const today = new Date(); // ❌ new value each render
+  const isOverdue = item.dueDate.getTime() < Date.now(); // ❌ impure render
+  return <CanvasText>{new Date().getFullYear()}</CanvasText>; // ❌ in JSX
 };
-const [selectedDate, setSelectedDate] = useState(new Date());  // ❌ built every render
+const [selectedDate, setSelectedDate] = useState(new Date()); // ❌ built every render
 ```
 
 **Correct:**
 
 ```ts
-// transfer-summary.view-model.ts
-const [today] = useState(() => new Date());                                         // ✅ once
-const summary = useMemo(() => TransferSummaryMapper.toUiModel({ today, transfer }), [today, transfer]); // ✅
+// item-summary.view-model.ts
+const [today] = useState(() => new Date()); // ✅ once
+const summary = useMemo(
+  () => ItemSummaryMapper.toUiModel({ today, item }),
+  [today, item],
+); // ✅
 ```
 
 **Detection:** `node <skill>/scripts/scan.mjs --rule=date-render-purity`
@@ -1184,11 +1209,11 @@ const shortDate = `${String(date.getDate()).padStart(2, '0')}/${String(date.getM
 // values/dates.ts  (location: architecture `values-conventions`)
 export const dates = {
   formats: {
-    dayMonth: { day: 'numeric', month: 'short' },
-    shortDate: { day: '2-digit', month: '2-digit', year: 'numeric' },
+    dayMonth: { day: "numeric", month: "short" },
+    shortDate: { day: "2-digit", month: "2-digit", year: "numeric" },
   } satisfies Record<string, Intl.DateTimeFormatOptions>,
-  locale: 'es-MX',
-  timeZone: 'America/Mexico_City',
+  locale: "es-MX",
+  timeZone: "America/Mexico_City",
 };
 
 // screens/transfer-detail/utils/transfer-detail.utils.ts  (params: transfer-detail.utils-params.ts)
@@ -1197,7 +1222,9 @@ const shortDateFormatter = new Intl.DateTimeFormat(dates.locale, {
   timeZone: dates.timeZone,
 });
 
-export const formatShortDate = ({ date }: TransferDetailUtilsParams.FormatShortDate): string =>
+export const formatShortDate = ({
+  date,
+}: TransferDetailUtilsParams.FormatShortDate): string =>
   shortDateFormatter.format(date); // ✅ "04/10/2026"
 ```
 
@@ -1244,11 +1271,16 @@ model already carries the text — the item component then renders a string.
 ```tsx
 const renderItem = ({ item }: ListRenderItemInfo<MovementUiModel>) => (
   <CanvasText>
-    {new Intl.DateTimeFormat(dates.locale, dates.formats.shortDate).format(item.date)} {/* ❌ one formatter per item */}
+    {new Intl.DateTimeFormat(dates.locale, dates.formats.shortDate).format(
+      item.date,
+    )}{" "}
+    {/* ❌ one formatter per item */}
   </CanvasText>
 );
 
-movements.map((movement) => movement.date.toLocaleDateString(dates.locale, dates.formats.shortDate)); // ❌
+movements.map((movement) =>
+  movement.date.toLocaleDateString(dates.locale, dates.formats.shortDate),
+); // ❌
 ```
 
 **Correct:**
@@ -1301,23 +1333,32 @@ Day difference: compare **calendar days** (`date-arithmetic-comparison`), not
 **Incorrect:**
 
 ```ts
-const days = Math.floor((Date.now() - date.getTime()) / 86400000);   // ❌ ms day math
-const label = days === 1 ? 'ayer' : `hace ${days} días`;            // ❌ inline texts and plurals
+const days = Math.floor((Date.now() - date.getTime()) / 86400000); // ❌ ms day math
+const label = days === 1 ? "ayer" : `hace ${days} días`; // ❌ inline texts and plurals
 ```
 
 **Correct:**
 
 ```ts
 // with a polyfill
-const relativeFormatter = new Intl.RelativeTimeFormat(dates.locale, { numeric: 'auto' });
-export const formatRelativeDays = ({ days }: ActivityUtilsParams.FormatRelativeDays): string =>
-  relativeFormatter.format(-days, 'day'); // ✅ "ayer", "hace 3 días"
+const relativeFormatter = new Intl.RelativeTimeFormat(dates.locale, {
+  numeric: "auto",
+});
+export const formatRelativeDays = ({
+  days,
+}: ActivityUtilsParams.FormatRelativeDays): string =>
+  relativeFormatter.format(-days, "day"); // ✅ "ayer", "hace 3 días"
 
 // without a polyfill — texts in values/strings.ts
-export const formatRelativeDays = ({ days }: ActivityUtilsParams.FormatRelativeDays): string => {
+export const formatRelativeDays = ({
+  days,
+}: ActivityUtilsParams.FormatRelativeDays): string => {
   if (days === 0) return strings.common.today;
   if (days === 1) return strings.common.yesterday;
-  return strings.common.daysAgo.replace(strings.common.countToken, String(days)); // ✅ single helper
+  return strings.common.daysAgo.replace(
+    strings.common.countToken,
+    String(days),
+  ); // ✅ single helper
 };
 ```
 
@@ -1352,16 +1393,19 @@ library` / `migrate`.
 **Incorrect:**
 
 ```ts
-import moment from 'moment';                                // ❌ deprecated library
-const label = moment(date).format('DD [de] MMMM');          // ❌ UI text via pattern
+import moment from "moment"; // ❌ deprecated library
+const label = moment(date).format("DD [de] MMMM"); // ❌ UI text via pattern
 ```
 
 **Correct:**
 
 ```ts
-const dayMonthFormatter = new Intl.DateTimeFormat(dates.locale, dates.formats.dayMonthLong); // ✅ "4 de octubre"
+const dayMonthFormatter = new Intl.DateTimeFormat(
+  dates.locale,
+  dates.formats.dayMonthLong,
+); // ✅ "4 de octubre"
 const label = dayMonthFormatter.format(date);
-const nextDate = addMonths(date, 1);                        // ✅ date-fns for math
+const nextDate = addMonths(date, 1); // ✅ date-fns for math
 ```
 
 **Detection:** `node <skill>/scripts/scan.mjs --rule=date-library`

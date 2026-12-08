@@ -1,7 +1,7 @@
 ---
 title: Interface and type properties in alphabetical order
 impact: MEDIUM
-impactDescription: predictable contracts, smaller diffs and fewer merge conflicts; props are found without scanning the whole type
+impactDescription: predictable contracts, smaller diffs and fewer merge conflicts
 tags: typescript, interface, type, props, params, ordering, alphabetical
 ---
 
@@ -9,61 +9,32 @@ tags: typescript, interface, type, props, params, ordering, alphabetical
 
 **Impact: MEDIUM**
 
-Every `interface` and object `type` declares its members in **alphabetical
-order** (A→Z, case-insensitive): component props, utils params
-(`XUtilsParams`), UI / domain / data models, `UiState`, context contracts,
-provider props and nested object types (each nesting level is sorted on its
-own). TypeScript does not care about the order, so sorting never changes
-behavior — it only makes contracts predictable and keeps diffs small when two
-people add a property at the same time.
+Declare members of every `interface` and object `type` in alphabetical order
+(A→Z, case-insensitive), at each nesting level: props, `XUtilsParams`, models,
+`UiState`, context contracts. Optional/`readonly`/method members sort by name;
+index signatures last. The destructuring follows the same order
+(`ts-destructured-props`).
 
-Optional (`?`), `readonly`, and method members are sorted by name like any
-other property. Index signatures (`[key: string]: T`) go last.
-
-> The **destructuring** of those props / params follows the same order — see
-> `ts-destructured-props`. File and symbol *names* are architecture rules.
-
-**Incorrect:**
+**Incorrect / Correct:**
 
 ```ts
-export interface BeneficiaryCardProps {
+// ❌
+export interface ItemCardProps {
   onPress: () => void;
-  alias: string;          // ❌ a < o
-  bankName: string;
-  isFavorite?: boolean;
-  accountNumber: string;  // ❌ out of order
+  name: string;
+  code: string;
+}
+// ✅
+export interface ItemCardProps {
+  code: string;
+  name: string;
+  onPress: () => void;
 }
 ```
 
-**Correct:**
-
-```ts
-export interface BeneficiaryCardProps {
-  accountNumber: string;
-  alias: string;
-  bankName: string;
-  isFavorite?: boolean;
-  onPress: () => void;
-}
-
-export namespace SelectConceptUtilsParams {
-  export interface MapConceptsToOptions {
-    concepts: ConceptDomainModel[];
-    selectedId?: string;
-  }
-}
-```
-
-**Data models:** the order of properties in a `XDataModel` does not affect the
-JSON sent or received, so transport models are sorted too (the mapper keeps the
-field-by-field correspondence).
-
-**Detection:** `node <skill>/scripts/scan.mjs --rule=ts-alphabetical-properties`
-reports the first out-of-order member of each interface / object type.
+**Detection:** `node <skill>/scripts/scan.mjs --rule=ts-alphabetical-properties`.
 
 **Correction:**
 
-1. Reorder the members A→Z (case-insensitive); keep JSDoc comments attached to
-   their member.
-2. Reorder the destructuring that consumes the type (`ts-destructured-props`).
-3. `pnpm typecheck` + `pnpm lint --fix`.
+1. Reorder members A→Z (keep JSDoc attached); reorder the destructuring.
+2. `pnpm typecheck` + `pnpm lint --fix`.

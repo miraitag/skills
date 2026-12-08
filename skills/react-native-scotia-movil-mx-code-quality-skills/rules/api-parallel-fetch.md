@@ -1,7 +1,7 @@
 ---
 title: Parallel Fetches with Promise.all
 impact: HIGH
-impactDescription: reduces load time from N×300ms to ~300ms for independent endpoints
+impactDescription: reduces load time from N×latency to ~1×latency for independent endpoints
 tags: apis, Promise.all, parallel, performance, fetch
 ---
 
@@ -9,67 +9,21 @@ tags: apis, Promise.all, parallel, performance, fetch
 
 **Impact: HIGH**
 
-> **Scope:** concurrency of independent requests. Where requests live (gateway /
-> view-model) is architecture.
+Independent requests should start simultaneously with `Promise.all` instead of
+awaiting one by one. For partial dependencies, group in batches.
 
-Sequential fetches (`await` one by one) waste time when the endpoints are
-independent. With `Promise.all` they all start simultaneously and the total
-time is that of the slowest one, not the sum.
-
-**Incorrect (sequential fetches — ~900ms for 3 endpoints):**
+**Incorrect / Correct:**
 
 ```tsx
-useEffect(() => {
-  const load = async () => {
-    // ❌ 300ms + 300ms + 300ms = ~900ms
-    const userRes = await fetch(`/users/${userId}`);
-    const user = (await userRes.json()) as User;
+// ❌ sequential — sum of latencies
+const user = await (await fetch(`/users/${id}`)).json();
+const posts = await (await fetch(`/posts?userId=${id}`)).json();
 
-    const postsRes = await fetch(`/posts?userId=${userId}`);
-    const posts = (await postsRes.json()) as Post[];
-
-    const commentsRes = await fetch('/comments?_limit=5');
-    const comments = (await commentsRes.json()) as Comment[];
-
-    setUser(user);
-    setPosts(posts);
-    setComments(comments);
-  };
-  load();
-}, [userId]);
+// ✅ parallel — max of latencies
+const [user, posts] = await Promise.all([
+  fetch(`/users/${id}`).then((r) => r.json() as Promise<User>),
+  fetch(`/posts?userId=${id}`).then((r) => r.json() as Promise<Post[]>),
+]);
 ```
-
-**Correct (Promise.all — ~300ms, the max of the three):**
-
-```tsx
-useEffect(() => {
-  let cancelled = false;
-
-  // ✅ All three fetches start simultaneously
-  Promise.all([
-    fetch(`/users/${userId}`).then((r) => r.json() as Promise<User>),
-    fetch(`/posts?userId=${userId}`).then((r) => r.json() as Promise<Post[]>),
-    fetch('/comments?_limit=5').then((r) => r.json() as Promise<Comment[]>),
-  ])
-    .then(([user, posts, comments]) => {
-      if (!cancelled)
-        setState({ status: 'success', data: { user, posts, comments } });
-    })
-    .catch((e) => {
-      if (!cancelled) setState({ status: 'error', message: e.message });
-    });
-
-  return () => {
-    cancelled = true;
-  };
-}, [userId]);
-```
-
-**Note:** for endpoints with partial dependencies, group them in batches:
-`await Promise.all([dep1, dep2])` → `await Promise.all([dep3(res1), dep4(res2)])`.
-
-**In this repo:** the UI library does not fetch; this rule applies to the host
-app or data features. Consider it when integrating the components into screens
-that load information.
 
 Reference: [Network — React Native Docs](https://reactnative.dev/docs/network)

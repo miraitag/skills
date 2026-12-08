@@ -5,88 +5,53 @@ impactDescription: the signature documents exactly what a component or util uses
 tags: typescript, props, params, destructuring, rest, components, utils, hooks
 ---
 
-## Destructure props and params in the signature — no rest operator
+## Destructure props and params in the signature — no rest
 
 **Impact: MEDIUM**
 
-Wherever an interface types an input object — component props, hook params,
-utils params (`XUtilsParams.Fn`), mapper or handler params — the function
-**destructures it in the signature**, lists every property it uses **in the same
-alphabetical order as the interface** (`ts-alphabetical-properties`), and does
-**not** use the rest operator (`...rest`, `...props`, `...others`).
+Destructure the typed input object in the signature, listing every used property
+in the interface's alphabetical order, with no rest operator (`...rest`). This
+documents what the function consumes and prevents silently forwarding
+unreviewed props. Destructure only what is used; put defaults inline.
 
-Why: the signature becomes the documentation of what the function really
-consumes; unused props surface immediately (`noUnusedParameters`); and `...rest`
-silently forwards props nobody reviewed (styles, handlers, accessibility
-values) to the child, which breaks memoization and hides contract changes.
+**Scope:** implementations only (components, hooks, utils, view-models,
+gateway implementations). Does not apply to `domain/gateway/` or
+`domain/model/`: they only declare contracts (interfaces, types, namespaces).
+Names inside import paths (e.g. `./x-params.domain-model`) are not accesses.
+Route params (`const { params } = useRoute()`) are not the signature input:
+`params.x` is reported only when `params` is a parameter of a function in the file.
 
-**Incorrect:**
-
-```tsx
-// ❌ not destructured
-export const BeneficiaryCard = (props: Readonly<BeneficiaryCardProps>) => (
-  <Pressable onPress={props.onPress}>
-    <CanvasText>{props.alias}</CanvasText>
-  </Pressable>
-);
-
-// ❌ rest operator forwards unknown props
-export const BeneficiaryCard = ({ alias, ...rest }: Readonly<BeneficiaryCardProps>) => (
-  <Pressable {...rest}>
-    <CanvasText>{alias}</CanvasText>
-  </Pressable>
-);
-
-// ❌ destructured out of the interface order
-export const mapConceptsToOptions = ({ selectedId, concepts }: SelectConceptUtilsParams.MapConceptsToOptions) => …
-```
-
-**Correct:**
+**Incorrect / Correct:**
 
 ```tsx
-export const BeneficiaryCard = ({
-  accountNumber,
-  alias,
-  bankName,
+// ❌ not destructured / rest forwards unknown props / wrong order
+export const ItemCard = (props: Readonly<ItemCardProps>) => (
+  <Pressable onPress={props.onPress} />
+);
+export const ItemCard = ({ name, ...rest }: Readonly<ItemCardProps>) => (
+  <Pressable {...rest} />
+);
+
+// ✅ destructured A→Z, explicit props, inline default
+export const ItemCard = ({
+  category,
+  code,
   isFavorite = false,
+  name,
   onPress,
-}: Readonly<BeneficiaryCardProps>) => (
+}: Readonly<ItemCardProps>) => (
   <Pressable accessibilityRole="button" onPress={onPress}>
-    <CanvasText>{alias}</CanvasText>
-    <CanvasText>{bankName}</CanvasText>
-    <CanvasText>{accountNumber}</CanvasText>
-    {isFavorite ? <FavoriteBadge /> : null}
+    <CanvasText>{name}</CanvasText>
   </Pressable>
 );
-
-export const mapConceptsToOptions = ({
-  concepts,
-  selectedId,
-}: SelectConceptUtilsParams.MapConceptsToOptions): Option[] =>
-  concepts.map((concept) => ({
-    id: concept.code,
-    isSelected: concept.code === selectedId,
-    label: concept.description,
-  }));
 ```
 
-**Rules:**
+(Spreading in immutable state updates `{ ...prev, alias }` is allowed.)
 
-1. Destructure in the parameter list, not in the body (`const { a } = props`).
-2. Same order as the interface (alphabetical); defaults inline (`isFavorite = false`).
-3. No `...rest` in parameters or when spreading props into a child
-   (`{...props}` / `{...rest}`). Pass each prop explicitly. Spreading in
-   immutable state updates (`{ ...prev, alias }`) is unrelated and allowed.
-4. Destructure only what is used; if a prop is not used, remove it from the
-   interface.
-
-**Detection:** `node <skill>/scripts/scan.mjs --rule=ts-destructured-props`
-(non-destructured `props` / `params`, `props.x` access, `...rest` in
-parameters or JSX spreads, destructuring out of alphabetical order).
+**Detection:** `node <skill>/scripts/scan.mjs --rule=ts-destructured-props`.
 
 **Correction:**
 
-1. Replace `(props: Props)` with `({ a, b, c }: Readonly<Props>)` in A→Z order.
-2. Replace `{...rest}` with the explicit props the child needs; add them to
-   the interface if they are part of the contract.
+1. Replace `(props: Props)` with `({ a, b }: Readonly<Props>)` A→Z.
+2. Replace `{...rest}` with the explicit props the child needs.
 3. `pnpm typecheck` + `pnpm lint --fix`.

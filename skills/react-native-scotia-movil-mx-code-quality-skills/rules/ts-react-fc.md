@@ -9,50 +9,27 @@ tags: typescript, react-fc, components, generics, return-type
 
 **Impact: MEDIUM**
 
-While `@types/react` v18 removed implicit `children` from `React.FC`, defining
-components directly as standard functions remains the industry best practice:
-1. **Generics:** Direct functions support TypeScript generic parameters (`<T>`) naturally, whereas `React.FC` cannot cleanly express generics.
-2. **Readonly Safety:** Direct functions allow explicit typing with `Readonly<Props>` to prevent accidental prop mutation.
-3. **Simplicity:** Eliminates unnecessary typing layers and return-type restrictions.
+Declare components as plain functions typed with `Readonly<Props>` instead of
+`React.FC`: generics work naturally, props are protected from mutation, and there
+is no extra typing layer.
 
-**Incorrect (using React.FC wrapper):**
+**Incorrect / Correct:**
 
 ```tsx
-// ❌ Unnecessary React.FC wrapper — awkward with generics and extra boilerplate
-const Header: React.FC<HeaderProps> = ({ title, subtitle }) => (
-  <View style={styles.container}>
-    <CanvasText style={styles.title}>{title}</CanvasText>
-  </View>
-);
+// ❌ React.FC wrapper
+const Header: React.FC<HeaderProps> = ({ title }) => <Text>{title}</Text>;
+
+// ✅ direct function with Readonly<Props>
+const Header = ({ title }: Readonly<HeaderProps>) => <Text>{title}</Text>;
+
+// ✅ generics are clean
+const Selector = <T,>({ items, onSelect }: Readonly<SelectorProps<T>>) => {
+  /* … */
+};
 ```
 
-**Correct (direct function with Readonly<Props>):**
+Declare `children?: ReactNode` only when the component consumes it.
 
-```tsx
-interface HeaderProps {
-  subtitle?: string;
-  title: string;
-  // Declare children ONLY when the component explicitly consumes them
-  // children?: ReactNode;
-}
-
-// ✅ Direct function with Readonly<Props>: idiomatic, inferable, supports generics
-const Header = ({ subtitle, title }: Readonly<HeaderProps>) => (
-  <View style={styles.container}>
-    <CanvasText style={styles.title}>{title}</CanvasText>
-    {Boolean(subtitle?.trim()) && (
-      <CanvasText style={styles.subtitle}>{subtitle}</CanvasText>
-    )}
-  </View>
-);
-
-// ✅ Generic component example:
-// const Selector = <T,>({ items, onSelect }: Readonly<SelectorProps<T>>) => ( ... );
-```
-
-**In this repo:** no component uses `React.FC`. An arrow function with
-`Readonly<Props>` and inferred return is always declared — for example
-[CanvasText.tsx](src/canvas-core/src/canvas-core/components/texts/CanvasText.tsx)
-and [CanvasButton.tsx](src/canvas-core/src/canvas-core/components/buttons/canvasButton/CanvasButton.tsx).
+**Detection:** `grep -rn "React.FC\|React.FunctionComponent" src`
 
 Reference: [React TypeScript Cheatsheet](https://react-typescript-cheatsheet.netlify.app/docs/basic/getting-started/function_components/)

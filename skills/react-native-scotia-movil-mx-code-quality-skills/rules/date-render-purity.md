@@ -9,42 +9,35 @@ tags: dates, new Date, Date.now, render, useState, useMemo, view-model
 
 **Impact: MEDIUM**
 
-`new Date()` / `Date.now()` in the body of a component or inside JSX returns a
-different value on every render: memoized children re-render, values flicker
-across a day boundary and the logic cannot be tested with a fixed date.
+`new Date()` / `Date.now()` in a component body or JSX yields a new value each
+render (flicker, re-renders, untestable).
 
 | Need | Where |
 | --- | --- |
-| "today" for a screen | the view-model computes it once (`useState(() => new Date())`) or the mapper receives it as a parameter |
-| Elapsed time / countdown | an interval in an effect with cleanup (`state-useeffect-cleanup`) |
-| Timestamp of an action | inside the handler (`onPress`), not at render |
-| Initial state | lazy initializer `useState(() => new Date())`, not `useState(new Date())` |
+| "today" for a screen | view-model once (`useState(() => new Date())`) or mapper param |
+| Elapsed/countdown | interval in an effect with cleanup |
+| Timestamp of an action | inside the handler, not render |
+| Initial state | lazy initializer `useState(() => new Date())` |
 
-**Incorrect:**
+**Incorrect / Correct:**
 
 ```tsx
-const TransferSummary = ({ transfer }: TransferSummaryProps) => {
-  const today = new Date();                                    // ❌ new value each render
-  const isOverdue = transfer.dueDate.getTime() < Date.now();   // ❌ impure render
-  return <CanvasText>{new Date().getFullYear()}</CanvasText>;  // ❌ in JSX
-};
-const [selectedDate, setSelectedDate] = useState(new Date());  // ❌ built every render
+// ❌ new value each render / in JSX / non-lazy
+const today = new Date();
+<Text>{new Date().getFullYear()}</Text>;
+const [selectedDate] = useState(new Date());
+
+// ✅ computed once, passed to the mapper
+const [today] = useState(() => new Date());
+const summary = useMemo(
+  () => ItemSummaryMapper.toUiModel({ today, item }),
+  [today, item],
+);
 ```
 
-**Correct:**
-
-```ts
-// transfer-summary.view-model.ts
-const [today] = useState(() => new Date());                                         // ✅ once
-const summary = useMemo(() => TransferSummaryMapper.toUiModel({ today, transfer }), [today, transfer]); // ✅
-```
-
-**Detection:** `node <skill>/scripts/scan.mjs --rule=date-render-purity`
-(heuristic, `.tsx` and view-models: `new Date()` / `Date.now()` in JSX lines,
-as a direct `useState(` argument, or assigned at the top level of a component).
+**Detection:** `node <skill>/scripts/scan.mjs --rule=date-render-purity`.
 
 **Correction:**
 
-1. Move "now" to the view-model / handler / lazy initializer.
-2. Pass it as a parameter to mappers and utils (testable).
-3. `<typecheck_cmd>`.
+1. Move "now" to the view-model/handler/lazy initializer.
+2. Pass it as a parameter to mappers/utils; `<typecheck_cmd>`.

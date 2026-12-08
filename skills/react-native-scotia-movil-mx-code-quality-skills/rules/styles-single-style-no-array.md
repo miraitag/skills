@@ -9,33 +9,21 @@ tags: styles, style, array, StyleSheet, composition
 
 **Impact: LOW**
 
-The array form of `style` exists to **compose** several styles
-(`[styles.base, isActive && styles.active, dynamicStyles.text]`). Wrapping a
-single style in an array allocates a new array on every render (a new
-reference for memoized children) and adds noise. Applies to every style prop:
-`style`, `contentContainerStyle`, `textStyle`, `containerStyle`, etc.
+The array form of a style prop is for **composing** several styles. Wrapping one
+style in an array allocates a new array each render. Applies to every style prop
+(`style`, `contentContainerStyle`, `textStyle`, …).
 
-**Incorrect:**
+**Incorrect / Correct:**
 
 ```tsx
-<View style={[styles.container]} />                         // ❌
-<ScrollView contentContainerStyle={[styles.content]} />     // ❌
-<CanvasText style={[dynamicStyles.title]} />                // ❌
+<View style={[styles.container]} />                           // ❌
+<View style={styles.container} />                             // ✅
+<View style={[styles.row, isSelected && styles.selected]} />  // ✅ real composition
 ```
 
-**Correct:**
-
-```tsx
-<View style={styles.container} />                           // ✅
-<ScrollView contentContainerStyle={styles.content} />       // ✅
-<CanvasText style={dynamicStyles.title} />                  // ✅
-<View style={[styles.row, isSelected && styles.selected]} /> // ✅ real composition
-```
-
-**Detection:** `node <skill>/scripts/scan.mjs --rule=styles-single-style-no-array`
-(`*Style={[ <one element> ]}`).
+**Detection:** `node <skill>/scripts/scan.mjs --rule=styles-single-style-no-array`.
 
 **Correction:**
 
-1. Remove the brackets: `style={[x]}` → `style={x}`.
+1. `style={[x]}` → `style={x}`.
 2. `pnpm lint --fix`.

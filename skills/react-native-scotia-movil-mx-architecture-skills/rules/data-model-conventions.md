@@ -10,80 +10,48 @@ skill: data-model-conventions
 
 **Impact: HIGH**
 
-Rules for `src/private/data/api/model/*.data-model.ts`.
+Structural contract for `src/private/data/api/model/*.data-model.ts` (file
+suffix, noun names, transport terms and ordering → `naming-conventions`).
 
-1. **File**: `*.data-model.ts` under `src/private/data/api/model/`.
-2. **Structure — namespaces when there is a Request and/or Response**: if the
-   model describes a request and/or a response, the main symbol is
-   `export namespace XDataModel`, and inside it `export namespace Request`
-   and/or `export namespace Response` — **namespaces, never interfaces or type
-   aliases** — each containing its interfaces (`Payload`, plus one nested
-   interface per nested object or array item). No inline object types
-   (`{ … }`) in properties, no `XRequest` / `XResponse` symbols outside the main
-   namespace, and no second top-level symbol in the file. This structure
-   applies to the **data layer only** (domain → `domain-model-conventions`).
-3. **Noun-based names** (see `naming-conventions`): `AccountsDataModel`,
-   `BeneficiaryCreationDataModel`, not `GetAccounts`/`CreateBeneficiary`.
-4. **Reflect the transport shape**: the API's `snake_case` fields are allowed
-   and expected HERE (the only layer where transport shapes live).
-5. **No imports from domain/UI**.
-6. Typical organization: `XDataModel.Request.Payload`,
-   `XDataModel.Response.Payload`, and nested interfaces such as
-   `XDataModel.Response.Account`. A transport fragment with neither request nor
-   response (shared shape) may be a plain `export interface XDataModel`.
+1. One main `export namespace XDataModel`.
+2. Transport shapes are nested under `export namespace Request` and/or
+   `export namespace Response` (always namespaces, never interfaces).
+3. Each direction exposes `export interface Payload`, with one named nested
+   interface per nested object/array item — no inline object types.
+4. No top-level transport symbols beside the main namespace; no imports from
+   domain/presentation.
+5. A directionless shared fragment may be a plain `export interface XDataModel`.
 
-**Incorrect:**
+**Ambiguity:** if direction is not explicit (bare `Request`/`Response`, or a
+`DataModel`/`Payload` interface with transport fields), do not guess. Ask with
+one `vscode_askQuestions` (no free text): `Request` · `Response` · `Both`.
+
+**Incorrect / Correct:**
 
 ```ts
-// get-accounts.response.ts
-export namespace GetAccounts { ... }          // ❌ suffix and verbal name
-```
-
-```ts
-// beneficiary-creation.data-model.ts
-export interface BeneficiaryCreationRequest {      // ❌ Request outside the main namespace
-  alias: string;
-}
-export namespace BeneficiaryCreationDataModel {
-  export interface Response {                      // ❌ Response must be a namespace
-    beneficiary: { beneficiary_id: string };       // ❌ inline object type
+// ❌ bare interface, inline object, directionless
+export namespace ExampleDataModel {
+  export interface Request {
+    id: string;
   }
-}
-```
-
-**Correct:**
-
-```ts
-// accounts.data-model.ts
-export namespace AccountsDataModel {
-  export namespace Response {
-    export interface Payload {
-      accounts: Account[]; // ✅ nested interface, snake_case allowed below
-    }
-
-    export interface Account {
-      account_id: string;
-      balance: number;
-    }
+  export interface Response {
+    item: { id: string };
   }
 }
 
-// beneficiary-creation.data-model.ts
-export namespace BeneficiaryCreationDataModel {
+// ✅ namespaces with Payload + named nested interfaces
+export namespace ExampleDataModel {
   export namespace Request {
     export interface Payload {
-      account_number: string;
-      alias: string;
+      id: string;
     }
   }
-
   export namespace Response {
     export interface Payload {
-      beneficiary: Beneficiary;
+      item: Item;
     }
-
-    export interface Beneficiary {
-      beneficiary_id: string;
+    export interface Item {
+      id: string;
     }
   }
 }
@@ -92,20 +60,18 @@ export namespace BeneficiaryCreationDataModel {
 **Detection:**
 
 ```bash
-# (file suffix *.data-model.ts is checked by naming-conventions)
-grep -rhnE "^export namespace \w+" src/private/data/api/model/*.data-model.ts | grep -vE "DataModel\s*\{"
 grep -rn "from '.*/domain/\|from '.*/presentation/" src/private/data/api/model
-# Request / Response declared as interface or type (must be namespaces) or outside the main namespace
-grep -rnE "(interface|type) \w*(Request|Response)\b" src/private/data/api/model
-# Inline object types in data models
+grep -rnE "^\s*export interface (Request|Response)\b" src/private/data/api/model
+grep -rnE "^\s*export interface (DataModel|Data|Model|Body|Dto|Payload)\b" src/private/data/api/model
+grep -rnE "^export (interface|type) \w*(Request|Response|Payload|DTO|Dto|Req|Resp|Body|Json)\w*\b" src/private/data/api/model
 grep -nE "^\s+\w+\??:\s*\{" src/private/data/api/model/*.data-model.ts
 ```
 
 **Correction:**
 
-1. `git mv` to `*.data-model.ts` with a noun-based name.
-2. Rename the namespace to `XDataModel`; turn `Request` / `Response` into
-   nested namespaces with a `Payload` interface and one interface per nested
-   object; update mappers and gateway impl.
-3. Remove imports from other layers.
-4. `pnpm typecheck`.
+1. Resolve direction first (ask if ambiguous).
+2. Replace bare `Request`/`Response` interfaces with namespaces exposing
+   `Payload`; move fields into `Request.Payload` / `Response.Payload`.
+3. Extract inline object shapes into named nested interfaces.
+4. Update mapper/gateway references to the final paths.
+5. `pnpm typecheck`.

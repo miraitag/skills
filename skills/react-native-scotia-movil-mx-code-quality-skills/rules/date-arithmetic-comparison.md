@@ -9,50 +9,41 @@ tags: dates, arithmetic, 86400000, getTime, setMonth, differenceInCalendarDays, 
 
 **Impact: HIGH**
 
+A day is not always 86 400 000 ms (DST), so millisecond tricks are wrong.
+
 | Need | Do | Not |
 | --- | --- | --- |
-| Same instant | `a.getTime() === b.getTime()` | `a === b` (compares references, always `false`) |
-| Before / after | `a.getTime() < b.getTime()` | string comparison of formatted dates |
-| Same calendar day | `isSameDay(a, b)` (date-fns) or compare `getFullYear` / `getMonth` / `getDate` | `Math.floor(ms / 86400000)` |
-| Add N days | `addDays(date, n)` or `new Date(y, m, d + n)` | `date.getTime() + n * 86400000` |
-| Add months | `addMonths(date, n)` (clamps 31 Jan → 28/29 Feb) | `setMonth(getMonth() + n)` (31 Jan → 3 Mar) |
-| Days between dates | `differenceInCalendarDays(a, b)` | `(a - b) / (1000 * 60 * 60 * 24)` |
-| Year | `getFullYear()` | `getYear()` (deprecated, years since 1900) |
+| Same instant | `a.getTime() === b.getTime()` | `a === b` (references) |
+| Same calendar day | `isSameDay(a, b)` or compare y/m/d | `Math.floor(ms / 86400000)` |
+| Add N days | `addDays(date, n)` or `new Date(y, m, d + n)` | `getTime() + n * 86400000` |
+| Add months | `addMonths(date, n)` (clamps) | `setMonth(getMonth() + n)` (overflow) |
+| Days between | `differenceInCalendarDays(a, b)` | `(a - b) / 86400000` |
+| Year | `getFullYear()` | `getYear()` (deprecated) |
 
-A day is not always 86 400 000 ms (DST in border zones and abroad), and a
-millisecond difference between `10:00` and `09:00` of the next day is less than
-one day although they are different calendar days.
+Use `date-fns` only if accepted (`date-library`); otherwise the native
+constructor with parts normalizes overflow.
 
-Use `date-fns` only if it is already a dependency or the team accepts it
-(`date-library`); otherwise the native constructor with parts
-(`new Date(year, month, day + n)`) normalizes overflow correctly for days.
-The constant `MS_PER_DAY` does not fix the problem: the arithmetic itself is
-the finding.
-
-**Incorrect:**
+**Incorrect / Correct:**
 
 ```ts
-if (startDate === endDate) { … }                                  // ❌ reference comparison
-const tomorrow = new Date(today.getTime() + 86400000);           // ❌
-const days = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)); // ❌
-nextPayment.setMonth(nextPayment.getMonth() + 1);                 // ❌ month overflow
+if (startDate === endDate) {
+} // ❌ reference comparison
+const tomorrow = new Date(today.getTime() + 86400000); // ❌
+// ✅
+if (startDate.getTime() === endDate.getTime()) {
+}
+const tomorrow = new Date(
+  today.getFullYear(),
+  today.getMonth(),
+  today.getDate() + 1,
+);
+const nextDueDate = addMonths(nextDue, 1);
 ```
 
-**Correct:**
-
-```ts
-if (startDate.getTime() === endDate.getTime()) { … }                         // ✅
-const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1); // ✅
-const days = differenceInCalendarDays(end, start);                           // ✅ date-fns
-const nextPaymentDate = addMonths(nextPayment, 1);                           // ✅ clamps month end
-```
-
-**Detection:** `node <skill>/scripts/scan.mjs --rule=date-arithmetic-comparison`
-(`86400000`, `864e5`, `24 * 60 * 60 * 1000` in any order; `===` / `!==`
-between two date-named values; `setMonth(… getMonth() ±`; `getYear()`).
+**Detection:** `node <skill>/scripts/scan.mjs --rule=date-arithmetic-comparison`.
 
 **Correction:**
 
-1. Decide the semantic (instant vs calendar day) for each finding.
+1. Decide instant vs calendar day per finding.
 2. Replace with `getTime()` comparisons or calendar functions.
 3. `<typecheck_cmd>`.

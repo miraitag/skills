@@ -12,52 +12,39 @@ skill: contexts-provider-conventions
 
 Rules for `src/private/presentation/contexts/`.
 
-### Structure
-
 ```
 contexts/
-├── international-money-transfer.context.tsx        # createContext
-├── provider/
-│   ├── international-money-transfer.provider.tsx        # Provider
-│   └── international-money-transfer.provider.props.tsx  # provider props
-└── hooks/
-    └── use<Contract>.tsx                            # consumer hooks
+├── feature.context.tsx
+├── provider/feature.provider.tsx + feature.provider.props.tsx
+└── hooks/use<Contract>.tsx
 ```
 
-### Rules
+1. kebab-case with role suffix: `*.context.tsx`, `*.provider.tsx`,
+   `*.provider.props.tsx`; consumer hooks per `hooks-conventions`.
+2. The provider is the composition root: it builds the context value and
+   instantiates gateways (`new XGatewayImpl(...)`). Gateways are never
+   instantiated elsewhere.
+3. Context value: gateways (typed as their domain interface), context state
+   contracts and the host contracts presentation consumes. Infrastructure
+   contracts stay in the provider (they only build gateways) unless a screen
+   forwards them to a nested feature. Which layer uses each contract →
+   `host-contracts-conventions`.
+4. Consumption only via accessor hooks in `contexts/hooks/` — one per
+   dependency, never `useContext` directly in screens/components.
+5. No prop drilling; the screen tree lives under the provider.
 
-1. **kebab-case names** with a role suffix: `*.context.tsx`, `*.provider.tsx`,
-   `*.provider.props.tsx`. Consumer hooks follow `hooks-conventions`
-   (`use<Contract>.tsx` in `contexts/hooks/`).
-2. **The provider is the composition root**: it builds the context value from
-   the host contracts (props) and instantiates the gateway implementations
-   (`new XGatewayImpl(...)`). Gateways are never instantiated in screens,
-   view-models or components.
-3. **Consumption only via accessor hooks in `contexts/hooks/`**. Never
-   `useContext` directly in screens/components.
-
-> **Not here (code-quality):** typing `createContext<T | undefined>`, the guard
-> that throws outside the provider, and memoizing the value with `useMemo` are
-> audited by `react-native-scotia-movil-mx-code-quality-skills` →
-> `state-context-api`.
-4. **No prop drilling**: dependencies (gateway, dispatchers, contracts) are
-   obtained via hooks, not by passing props down the tree.
-5. **The screen tree lives under the provider** (mounted from the public
-   component, see `public-api-conventions`).
+(Context typing, guard and `useMemo` → code-quality `state-context-api`.)
 
 **Detection:**
 
 ```bash
-# useContext used outside contexts/hooks (should be wrapped in a guarded hook)
 grep -rn "useContext(" src/private/presentation/screens
-# context/provider file names off convention
 find src/private/presentation/contexts -name "*.tsx" | grep -vE "\.(context|provider|provider\.props)\.tsx$|/hooks/use"
 ```
 
 **Correction:**
 
-1. Wrap any direct `useContext` in a `use<Contract>` accessor in
-   `contexts/hooks/`.
+1. Wrap any direct `useContext` in a `use<Contract>` accessor hook.
 2. Rename files to the correct role suffix.
-3. Move dependency construction (gateways, contracts) into the provider.
+3. Move dependency construction into the provider.
 4. `pnpm typecheck` + `pnpm lint`.

@@ -12,90 +12,63 @@ skill: presentation-view-model-conventions
 
 Rules for `src/private/presentation/screens/<screen>/<screen>.view-model.ts`.
 
-1. **File**: exactly `<screen>.view-model.ts` (kebab-case, `.ts` — a view-model
-   never renders JSX). Forbidden: `<screen>.view.model.ts`,
-   `<screen>.view-model.tsx`, `<Screen>ViewModel.ts`, `<screen>.viewmodel.ts`.
-   It exposes a hook `use<Screen>ScreenViewModel` that returns a `UiState` +
-   actions (never a `<Screen>ViewModel()` function without the `use` prefix).
-2. **CORE RULE — gateway ⇒ UI mapper**: every view-model that consumes the
-   gateway and exposes data to the screen MUST map each domain result to a UI
-   model via a UI mapper (`toUiModel`). Never store a raw `XDomainModel` from
-   the gateway in `UiState`.
-   - Reads that return data → map with `AlgoToUiMapper.toUiModel`
-     (use `.map(...)` for arrays).
-   - Writes that return `Result<void>` are exempt (there is no data to render).
-   - If the `XUiModel` or the UI mapper does not exist yet, **create both**
-     (`model/<concept>.ui-model.ts` + `mapper/<concept>.mapper.ts`). Never copy
-     domain fields into the state one by one (`name: result.value.name`): that
-     is an inline mapper.
-3. **CORE RULE (inverse) — sending data ⇒ `toDataModel`**: when the view-model
-   sends data through the gateway (create / update / post), it never builds the
-   gateway input inline (object literal, spread of the form fields, picking
-   fields). It calls the screen's mapper `XMapper.toDataModel(formFields |
-   uiModel)`, which returns the **domain model the gateway method expects**,
-   and passes that result. Create the mapper method (and the domain input model,
-   if missing) following `presentation-ui-mapper-conventions`. The data layer
-   then converts that domain model into the API request with its own
-   `toDataModel` (`data-gateway-impl-conventions`).
-4. **UiState contains only UI models** (`XUiModel`), never domain/data models.
-5. **Side-effects, loading, and async** live in the hook — not in the screen.
+1. File exactly `<screen>.view-model.ts` (no `use-`, `.ts` — never JSX). It
+   exposes a React hook `use<Screen>ScreenViewModel` returning a `UiState` +
+   actions.
+2. **Core rule — gateway read ⇒ `toUiModel`**: map every domain result to a UI
+   model via a UI mapper before storing it in `UiState`. Never store a raw
+   `XDomainModel`, never copy fields one by one (inline mapper). Create the
+   `XUiModel` + mapper if missing. Writes returning `Result<void>` are exempt.
+3. **Core rule (inverse) — sending data ⇒ `toDataModel`**: never build gateway
+   input inline. Call `XMapper.toDataModel(formFields | uiModel)` (returns the
+   domain model the gateway expects) and pass that.
+4. `UiState` is the presentation state the view-model uses to control its
+   screen (not global context state). It lives next to its screen as
+   `<screen>.ui-state.ts` and contains **only** UI models (`XUiModel`),
+   primitives (`boolean`, `number`, `string`) and literal unions. Never
+   `XDomainModel`, `XDataModel`, `ServiceError`, contracts or context state:
+   errors are mapped to an error UI model (e.g. `ErrorUiModel` with the texts
+   the screen shows) by a UI mapper.
+5. Boundary: the view-model is the only presentation file that touches the
+   domain (gateway interface, context state, domain models). It never imports
+   `data/` nor instantiates `*Impl`; screens receive only `UiState` + actions.
+6. Side-effects, loading and async live in the hook, not the screen.
+7. No `try/catch` / `.catch()`: the network layer library already handles
+   every error and the gateway resolves to `Result`. Only branch on success /
+   failure (implementation check owned by code-quality
+   `api-async-error-handling`).
 
-**Incorrect:**
+**Incorrect / Correct:**
 
 ```ts
-setUiState((s) => ({ ...s, transferAccounts: result.value })); // ❌ raw domain
-```
+// ❌ raw domain / inline mapping / inline request
+setUiState((s) => ({ ...s, items: result.value }));
+await itemGateway.createItem({ name: formFields.name, code: formFields.code });
 
-```ts
-setUiState((s) => ({ ...s, holderName: result.value.holder.name })); // ❌ inline mapping
-await beneficiaryGateway.createBeneficiary({ alias: formFields.alias, clabe: formFields.clabe }); // ❌ inline request
-```
-
-**Correct:**
-
-```ts
+// ✅ mappers on both directions
 setUiState((s) => ({
   ...s,
-  transferAccounts: result.value.map(TransferAccountsToUiMapper.toUiModel), // ✅
+  items: result.value.map(ItemsToUiMapper.toUiModel),
 }));
-
-// mapper/beneficiary-creation.mapper.ts
-export const BeneficiaryCreationMapper = {
-  toDataModel({
-    alias,
-    clabe,
-  }: BeneficiaryCreationModel.BeneficiaryCreationFormFields): BeneficiaryCreationDomainModel {
-    return { alias, clabe };
-  },
-};
-
-// view-model
-const beneficiary = BeneficiaryCreationMapper.toDataModel(formFields); // ✅
-const result = await beneficiaryGateway.createBeneficiary(beneficiary);
+const item = ItemCreationMapper.toDataModel(formFields);
+const result = await itemGateway.createItem(item);
 ```
 
 **Detection:**
 
 ```bash
-# View-model file name off convention
 find src/private/presentation -iname "*view*model*" ! -name "*.view-model.ts"
-grep -rnE "export (const|function) [A-Z]\w*ViewModel\b" src/private/presentation
-grep -rln "useInternationalMoneyTransferGateway\|Gateway()" src/private/presentation/screens/**/*.view-model.ts*
-grep -rnE "\.value(\s|,|;|\))" src/private/presentation/screens/**/*.view-model.ts* | grep -v "toUiModel\|Mapper"
-grep -rn "DomainModel" src/private/presentation/screens/**/*.ui-state.ts
-# Domain fields copied one by one into the state (inline mapping)
+grep -rnE "export (const|function) (?!use[A-Z])\w*ViewModel\b" src/private/presentation
 grep -rnE "\.value\.\w+" src/private/presentation/screens/**/*.view-model.ts | grep -v "toUiModel\|Mapper\|\.value\.(length|map)"
-# Gateway input built inline (object literal / spread) instead of Mapper.toDataModel
 grep -rnE "[gG]ateway\w*\.\w+\(\s*(\{|\.\.\.)" src/private/presentation/screens/**/*.view-model.ts
+grep -rnE "DomainModel|DataModel|ServiceError" src/private/presentation/screens/**/*.ui-state.ts
 ```
 
 **Correction:**
 
-1. `git mv` to `<screen>.view-model.ts`, rename the hook to
+1. `git mv` to `<screen>.view-model.ts`, rename hook to
    `use<Screen>ScreenViewModel`, update imports.
-2. For each gateway read result stored in state, create/locate a UI mapper and
-   apply `toUiModel` (create the `XUiModel` and the mapper if they do not exist).
-3. For each write, create/locate `XMapper.toDataModel` (form fields / UI model
-   → domain input of the gateway) and pass its result to the gateway.
-4. Change the `UiState` fields to the UI model types.
-5. `pnpm typecheck` + `pnpm lint`.
+2. For each gateway read, apply `toUiModel` (create `XUiModel` + mapper if
+   missing); change `UiState` fields to UI model types.
+3. For each write, pass `XMapper.toDataModel(...)` to the gateway.
+4. `pnpm typecheck` + `pnpm lint`.
